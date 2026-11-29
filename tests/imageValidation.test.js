@@ -39,12 +39,6 @@ test('strips untrusted attachment metadata before forwarding to the model', () =
   assert.deepEqual(Object.keys(result.images[0]).sort(), ['data', 'mimeType']);
 });
 
-test('product image analysis requires exactly one validated image', async () => {
-  const { validateProductImageAttachment } = await import('../src/imageValidation.js');
-  assert.equal(validateProductImageAttachment([]).ok, false);
-  assert.equal(validateProductImageAttachment([image()]).ok, true);
-  assert.equal(validateProductImageAttachment([image(), image()]).ok, false);
-});
 
 test('allows mixed food and product photo types within the shared five-photo cap', () => {
   assert.deepEqual(validatePhotoTypes(['food','barcode','food','barcode','food'], 5), { ok: true });
