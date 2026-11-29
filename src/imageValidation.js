@@ -35,13 +35,6 @@ export function validateImageAttachments(input) {
   return { ok: true, images, totalBytes };
 }
 
-export function validateProductImageAttachment(input) {
-  const result = validateImageAttachments(input);
-  if (!result.ok) return result;
-  if (result.images.length !== 1) return { ok: false, status: 400, error: 'Product identification requires exactly one photo.' };
-  return result;
-}
-
 export function validatePhotoTypes(types, imageCount) {
   if (!Array.isArray(types) || types.length !== imageCount) return { ok: false, error: 'Choose a type for every attached photo.' };
   if (types.some((type) => type !== 'food' && type !== 'barcode')) return { ok: false, error: 'Photo types must be Food photo or Product barcode.' };
