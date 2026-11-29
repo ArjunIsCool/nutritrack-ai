@@ -34,3 +34,10 @@ export function validateImageAttachments(input) {
   }
   return { ok: true, images, totalBytes };
 }
+
+export function validateProductImageAttachment(input) {
+  const result = validateImageAttachments(input);
+  if (!result.ok) return result;
+  if (result.images.length !== 1) return { ok: false, status: 400, error: 'Product identification requires exactly one photo.' };
+  return result;
+}
