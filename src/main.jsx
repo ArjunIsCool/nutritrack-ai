@@ -590,7 +590,7 @@ function App(){
       setBarcodePhotoCameraActive(false);
     }, 'image/jpeg', 0.96);
   };
-  const handleBarcodePhoto = async event => {  const handleBarcodePhoto = async event => {
+  const handleBarcodePhoto = async event => {
     const file = event.target.files?.[0];
     event.target.value = '';
     if (!file) return;
