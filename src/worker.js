@@ -92,7 +92,7 @@ function normalizeProductResearch(parsed, result, countryCode) {
   const clean=(value,max=1200)=>typeof value==='string'?value.trim().slice(0,max):'';
   const raw=parsed?.nutrients&&typeof parsed.nutrients==='object'?parsed.nutrients:{};
   const nutrients=Object.fromEntries(NUTRIENT_KEYS.map(key=>{const value=raw[key];return [key,value!==null&&value!==undefined&&value!==''&&Number.isFinite(Number(value))&&Number(value)>=0?Number(value):null];}));
-  const barcode=String(parsed?.barcode||'').replace(/\\D/g,'');
+  const barcode=String(parsed?.barcode||'').replace(/\D/g,'');
   return {name:clean(parsed?.name,220),brand:clean(parsed?.brand,180),barcode:[8,12,13,14].includes(barcode.length)?barcode:null,packageSize:clean(parsed?.packageSize,120),market:clean(parsed?.market,80)||countryCode,manufacturer:clean(parsed?.manufacturer,180),ingredients:clean(parsed?.ingredients,4000),
     allergens:Array.isArray(parsed?.allergens)?parsed.allergens.map(v=>clean(v,100)).filter(Boolean).slice(0,30):[],dietaryClaims:Array.isArray(parsed?.dietaryClaims)?parsed.dietaryClaims.map(v=>clean(v,100)).filter(Boolean).slice(0,30):[],
     nutritionBasis:['per-100g','per-100ml'].includes(parsed?.nutritionBasis)?parsed.nutritionBasis:null,nutrients,servingSize:clean(parsed?.servingSize,100),servingsPerPackage:Number.isFinite(Number(parsed?.servingsPerPackage))&&Number(parsed.servingsPerPackage)>0?Number(parsed.servingsPerPackage):null,
