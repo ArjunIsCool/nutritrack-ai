@@ -488,7 +488,6 @@ function App(){
     };
   }, [barcodePhotoCameraActive]);
   useEffect(() => {
-    if (!barcodeCameraActive) return;  useEffect(() => {
     if (!barcodeCameraActive) return;
     let cancelled = false;
     let scanner = null;
