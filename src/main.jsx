@@ -505,7 +505,7 @@ function App(){
       setBarcodeCameraStatus('Requesting camera permission…');
       const [{ BrowserMultiFormatReader, BrowserCodeReader }, { BarcodeFormat, DecodeHintType }] = await Promise.all([
         import(/* @vite-ignore */ 'https://esm.sh/@zxing/browser@0.2.1?bundle'),
-        import(/* @vite-ignore */ 'https://esm.sh/@zxing/library@0.21.3?bundle')
+        import(/* @vite-ignore */ 'https://esm.sh/@zxing/library@0.23.0?bundle')
       ]);
       if (cancelled) return;
       const hints = new Map();
@@ -609,7 +609,7 @@ function App(){
     try {
       const [{ BrowserMultiFormatReader }, { BarcodeFormat, DecodeHintType }] = await Promise.all([
         import(/* @vite-ignore */ 'https://esm.sh/@zxing/browser@0.2.1?bundle'),
-        import(/* @vite-ignore */ 'https://esm.sh/@zxing/library@0.21.3?bundle')
+        import(/* @vite-ignore */ 'https://esm.sh/@zxing/library@0.23.0?bundle')
       ]);
       const image = new Image();
       objectUrl = URL.createObjectURL(file);
