@@ -620,7 +620,7 @@ export default {
     if (!imageValidation.ok) return json({ error: imageValidation.error }, imageValidation.status);
     const imageAttachments = imageValidation.images;
     if (url.pathname === "/api/photo-analysis") {
-      if (imageAttachments.length < 1 || !Array.isArray(body.photoTypes) || body.photoTypes.length !== imageAttachments.length || body.photoTypes.some(type => !["food","barcode"].includes(type))) return json({ error: "Choose Food photo or Product barcode for every attached photo." }, 400);
+      if (!Array.isArray(body.photoTypes) || body.photoTypes.length !== imageAttachments.length || body.photoTypes.some(type => !["food","barcode"].includes(type))) return json({ error: "Choose Food photo or Product barcode for every attached photo." }, 400);
       if (prompt.length > 4000) return json({ error: "Shared meal context must be 4,000 characters or fewer." }, 400);
       const captions = Array.isArray(body.captions) ? body.captions.map(value => typeof value === "string" ? value.slice(0,1000) : "") : imageAttachments.map(() => "");
       if (captions.length !== imageAttachments.length) return json({ error: "Photo captions must match the attached photos." }, 400);
