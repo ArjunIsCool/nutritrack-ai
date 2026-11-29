@@ -10,6 +10,12 @@ test('validates EAN-8, UPC-A and EAN-13 check digits', () => {
   assert.equal(normalizeRetailBarcode('4006381333932'), null);
 });
 
+test('accepts Indian-market EAN-13 values beginning with GS1 prefix 890', () => {
+  // Synthetic but checksum-valid EAN-13 using India's GS1 prefix.
+  assert.equal(normalizeRetailBarcode('8901030895456'), '8901030895456');
+  assert.equal(normalizeRetailBarcode('8901030895453'), null);
+});
+
 test('rejects unsupported lengths, non-digits and malformed input', () => {
   for (const value of ['', '123', '123456789', 'abc4006381333931', '4006-3813-33932']) {
     assert.equal(normalizeRetailBarcode(value), null);
