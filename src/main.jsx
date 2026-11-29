@@ -97,6 +97,9 @@ function App(){
   const [barcodeCameraStatus,setBarcodeCameraStatus] = useState('');
   const [barcodePhotoBusy,setBarcodePhotoBusy] = useState(false);
   const [barcodePhotoStatus,setBarcodePhotoStatus] = useState('');
+  const [barcodePhotoCameraActive,setBarcodePhotoCameraActive] = useState(false);
+  const barcodePhotoVideoRef = useRef(null);
+  const barcodePhotoStreamRef = useRef(null);
   const barcodeVideoRef = useRef(null);
   const barcodeStreamRef = useRef(null);
   const barcodeScannerRef = useRef(null);
@@ -261,7 +264,7 @@ function App(){
   useEffect(()=>{ if(notice){const t=setTimeout(()=>setNotice(''),3200);return()=>clearTimeout(t);} },[notice]);
   useEffect(() => () => { attachmentUrlsRef.current.forEach(url => URL.revokeObjectURL(url)); attachmentUrlsRef.current.clear(); }, []);
   useEffect(() => {
-    if (page !== 'AI Food Logger') { setBarcodeCameraActive(false); setMealPhotoCameraActive(false); }
+    if (page !== 'AI Food Logger') { setBarcodeCameraActive(false); setBarcodePhotoCameraActive(false); setMealPhotoCameraActive(false); }
   }, [page]);
   useEffect(() => {
     if (!mealPhotoCameraActive) return;
@@ -459,6 +462,32 @@ function App(){
     finally { setCheckoutBusy(false); }
   };
   useEffect(() => {
+    if (!barcodePhotoCameraActive) return;
+    let cancelled = false;
+    const startBarcodePhotoCamera = async () => {
+      if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) throw new Error('Camera capture requires HTTPS (or localhost) and browser camera permission.');
+      const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' } }, audio: false });
+      if (cancelled) { stream.getTracks().forEach(track => track.stop()); return; }
+      barcodePhotoStreamRef.current = stream;
+      const video = barcodePhotoVideoRef.current;
+      if (!video) throw new Error('Camera preview could not be initialized.');
+      video.srcObject = stream;
+      await video.play();
+    };
+    startBarcodePhotoCamera().catch(error => {
+      if (!cancelled) {
+        setBarcodePhotoStatus(error?.name === 'NotAllowedError' ? 'Camera permission was denied. Allow camera access in your browser settings.' : error?.message || 'Could not open the camera.');
+        setBarcodePhotoCameraActive(false);
+      }
+    });
+    return () => {
+      cancelled = true;
+      barcodePhotoStreamRef.current?.getTracks().forEach(track => track.stop());
+      barcodePhotoStreamRef.current = null;
+      if (barcodePhotoVideoRef.current) barcodePhotoVideoRef.current.srcObject = null;
+    };
+  }, [barcodePhotoCameraActive]);
+  useEffect(() => {
     if (!barcodeCameraActive) return;  useEffect(() => {
     if (!barcodeCameraActive) return;
     let cancelled = false;
@@ -541,6 +570,26 @@ function App(){
       stopTracks();
     };
   }, [barcodeCameraActive]);
+  const captureBarcodePhoto = () => {
+    const video = barcodePhotoVideoRef.current;
+    if (!video || video.readyState < 2 || !video.videoWidth || !video.videoHeight) {
+      setBarcodePhotoStatus('The camera is not ready yet. Wait for the preview, then capture again.');
+      return;
+    }
+    const canvas = document.createElement('canvas');
+    const scale = Math.min(1.5, 3200 / Math.max(video.videoWidth, video.videoHeight));
+    canvas.width = Math.max(1, Math.round(video.videoWidth * scale));
+    canvas.height = Math.max(1, Math.round(video.videoHeight * scale));
+    const context = canvas.getContext('2d');
+    if (!context) { setBarcodePhotoStatus('Could not capture this photo.'); return; }
+    context.drawImage(video, 0, 0, canvas.width, canvas.height);
+    canvas.toBlob(blob => {
+      if (!blob) { setBarcodePhotoStatus('Could not prepare the captured photo.'); return; }
+      const file = new File([blob], 'barcode-camera-' + Date.now() + '.jpg', { type: 'image/jpeg' });
+      handleBarcodePhoto({ target: { files: [file], value: '' } });
+      setBarcodePhotoCameraActive(false);
+    }, 'image/jpeg', 0.96);
+  };
   const handleBarcodePhoto = async event => {  const handleBarcodePhoto = async event => {
     const file = event.target.files?.[0];
     event.target.value = '';
