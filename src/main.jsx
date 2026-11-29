@@ -10,7 +10,6 @@ import { COUNTRIES, DEFAULT_COUNTRY_CODE } from './countries';
 import { createNutritionSnapshot, NUTRIENTS } from './nutritionSchema';
 import { aggregateNutrientTrend } from './nutritionTrends';
 import { getNutritionReference } from './nutritionReferences';
-import { normalizeRetailBarcode } from './barcode';
 import './style.css';
 
 const today = () => new Date().toISOString().slice(0,10);
@@ -89,21 +88,10 @@ function App(){
   const [mealPhotoCameraError,setMealPhotoCameraError] = useState('');
   const mealPhotoVideoRef = useRef(null);
   const mealPhotoStreamRef = useRef(null);
-  const [barcodeInput,setBarcodeInput] = useState('');
-  const [barcodeBusy,setBarcodeBusy] = useState(false);
-  const [barcodeError,setBarcodeError] = useState('');
-  const [barcodeProduct,setBarcodeProduct] = useState(null);
-  const [barcodeCameraActive,setBarcodeCameraActive] = useState(false);
-  const [barcodeCameraStatus,setBarcodeCameraStatus] = useState('');
-  const [barcodePhotoBusy,setBarcodePhotoBusy] = useState(false);
-  const [barcodePhotoStatus,setBarcodePhotoStatus] = useState('');
-  const [barcodePhotoCameraActive,setBarcodePhotoCameraActive] = useState(false);
-  const barcodePhotoVideoRef = useRef(null);
-  const barcodePhotoStreamRef = useRef(null);
-  const barcodeVideoRef = useRef(null);
-  const barcodeStreamRef = useRef(null);
-  const barcodeScannerRef = useRef(null);
-  const [trendNutrient,setTrendNutrient] = useState('sodium_mg');
+  const [productError,setProductError] = useState('');
+  const [productDraft,setProductDraft] = useState(null);
+  const [photoType,setPhotoType] = useState(null);
+    const [trendNutrient,setTrendNutrient] = useState('sodium_mg');
   const [trendPeriod,setTrendPeriod] = useState('daily');
   const attachmentUrlsRef = useRef(new Set());
   const [selectedMealId,setSelectedMealId] = useState(null);
@@ -461,332 +449,19 @@ function App(){
     } catch (error) { setBillingError(error.message || 'Could not start checkout.'); }
     finally { setCheckoutBusy(false); }
   };
-  useEffect(() => {
-    if (!barcodePhotoCameraActive) return;
-    let cancelled = false;
-    const startBarcodePhotoCamera = async () => {
-      if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) throw new Error('Camera capture requires HTTPS (or localhost) and browser camera permission.');
-      const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' } }, audio: false });
-      if (cancelled) { stream.getTracks().forEach(track => track.stop()); return; }
-      barcodePhotoStreamRef.current = stream;
-      const video = barcodePhotoVideoRef.current;
-      if (!video) throw new Error('Camera preview could not be initialized.');
-      video.srcObject = stream;
-      await video.play();
-    };
-    startBarcodePhotoCamera().catch(error => {
-      if (!cancelled) {
-        setBarcodePhotoStatus(error?.name === 'NotAllowedError' ? 'Camera permission was denied. Allow camera access in your browser settings.' : error?.message || 'Could not open the camera.');
-        setBarcodePhotoCameraActive(false);
-      }
-    });
-    return () => {
-      cancelled = true;
-      barcodePhotoStreamRef.current?.getTracks().forEach(track => track.stop());
-      barcodePhotoStreamRef.current = null;
-      if (barcodePhotoVideoRef.current) barcodePhotoVideoRef.current.srcObject = null;
-    };
-  }, [barcodePhotoCameraActive]);
-  useEffect(() => {
-    if (!barcodeCameraActive) return;
-    let cancelled = false;
-    let scanner = null;
-    let statusTimer = null;
-    const stopTracks = () => {
-      barcodeStreamRef.current?.getTracks().forEach(track => track.stop());
-      barcodeStreamRef.current = null;
-      if (barcodeVideoRef.current) barcodeVideoRef.current.srcObject = null;
-    };
-    const startCameraScanner = async () => {
-      if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) {
-        throw new Error('Camera access requires HTTPS (or localhost) and a browser camera permission. Open the secure app URL and allow camera access in your browser settings.');
-      }
-      setBarcodeCameraStatus('Requesting camera permission…');
-      const [{ BrowserMultiFormatReader, BrowserCodeReader }, { BarcodeFormat, DecodeHintType }] = await Promise.all([
-        import(/* @vite-ignore */ 'https://esm.sh/@zxing/browser@0.2.1?bundle'),
-        import(/* @vite-ignore */ 'https://esm.sh/@zxing/library@0.23.0?bundle')
-      ]);
-      if (cancelled) return;
-      const hints = new Map();
-      hints.set(DecodeHintType.POSSIBLE_FORMATS, [BarcodeFormat.EAN_13, BarcodeFormat.EAN_8, BarcodeFormat.UPC_A, BarcodeFormat.UPC_E]);
-      hints.set(DecodeHintType.TRY_HARDER, true);
-      scanner = new BrowserMultiFormatReader(hints);
-      barcodeScannerRef.current = scanner;
-      setBarcodeCameraStatus('Starting camera… point the barcode inside the frame.');
-      const video = barcodeVideoRef.current;
-      if (!video) throw new Error('Camera preview could not be initialized.');
-      const cameras = await BrowserCodeReader.listVideoInputDevices();
-      if (!cameras.length) throw new Error('No camera was found. Connect a webcam or use a barcode reader/manual entry.');
-      const selectedCamera = cameras.find(camera => /back|rear|environment/i.test(camera.label)) || cameras[0];
-      await scanner.decodeFromVideoDevice(selectedCamera.deviceId, video, (result, scanError, controls) => {
-        if (cancelled) return;
-        if (result) {
-          const raw = result.getText?.() || result.text || '';
-          const normalized = normalizeRetailBarcode(raw);
-          if (normalized) {
-            setBarcodeInput(normalized);
-            setBarcodeError('');
-            if (statusTimer) clearTimeout(statusTimer);
-            setBarcodeCameraStatus('Barcode found: ' + normalized + '. Select Look up to find the product.');
-            setBarcodeCameraActive(false);
-            controls?.stop?.();
-            scanner?.reset();
-            return;
-          }
-          setBarcodeCameraStatus('A code was detected, but it is not a supported retail barcode. Keep scanning or enter the digits manually.');
-          return;
-        }
-        if (scanError?.name && !['NotFoundException','ChecksumException','FormatException'].includes(scanError.name)) {
-          setBarcodeCameraStatus('Camera is active. Hold the barcode steady, fill the frame and avoid glare.');
-        } else if (!statusTimer) {
-          setBarcodeCameraStatus('Camera is active — looking for a barcode. Hold it steady inside the frame.');
-        }
-      });
-      if (cancelled) { scanner.reset(); return; }
-      const stream = video.srcObject;
-      if (stream) barcodeStreamRef.current = stream;
-      setBarcodeCameraStatus('Camera is active — looking for a barcode. Hold it steady inside the frame.');
-      statusTimer = setTimeout(() => { if (!cancelled) setBarcodeCameraStatus('No barcode detected yet. Move closer, keep the full bars in frame, reduce glare and improve lighting.'); }, 8000);
-    };
-    startCameraScanner().catch(error => {
-      if (cancelled) return;
-      const message = error?.name === 'NotAllowedError'
-        ? 'Camera permission was denied. Allow camera access for this site in your browser settings, then try again.'
-        : error?.name === 'NotFoundError'
-          ? 'No camera was found on this device. Connect a webcam or use a barcode reader/manual entry.'
-          : error?.name === 'NotReadableError'
-            ? 'The camera is already in use by another app or tab. Close it there and try again.'
-            : error?.message?.includes('Failed to fetch') || error?.message?.includes('Importing a module script failed') ? 'The barcode decoder could not load. Check your internet connection, then try again or use a barcode photo/manual entry.' : error?.message || 'Could not start the camera. Check browser permissions and try again.';
-      setBarcodeError(message);
-      setBarcodeCameraStatus('');
-      setBarcodeCameraActive(false);
-    });
-    return () => {
-      cancelled = true;
-      if (statusTimer) clearTimeout(statusTimer);
-      scanner?.reset();
-      if (barcodeScannerRef.current === scanner) barcodeScannerRef.current = null;
-      stopTracks();
-    };
-  }, [barcodeCameraActive]);
-  const captureBarcodePhoto = () => {
-    const video = barcodePhotoVideoRef.current;
-    if (!video || video.readyState < 2 || !video.videoWidth || !video.videoHeight) {
-      setBarcodePhotoStatus('The camera is not ready yet. Wait for the preview, then capture again.');
-      return;
-    }
-    const canvas = document.createElement('canvas');
-    const scale = Math.min(1.5, 3200 / Math.max(video.videoWidth, video.videoHeight));
-    canvas.width = Math.max(1, Math.round(video.videoWidth * scale));
-    canvas.height = Math.max(1, Math.round(video.videoHeight * scale));
-    const context = canvas.getContext('2d');
-    if (!context) { setBarcodePhotoStatus('Could not capture this photo.'); return; }
-    context.drawImage(video, 0, 0, canvas.width, canvas.height);
-    canvas.toBlob(blob => {
-      if (!blob) { setBarcodePhotoStatus('Could not prepare the captured photo.'); return; }
-      const file = new File([blob], 'barcode-camera-' + Date.now() + '.jpg', { type: 'image/jpeg' });
-      handleBarcodePhoto({ target: { files: [file], value: '' } });
-      setBarcodePhotoCameraActive(false);
-    }, 'image/jpeg', 0.96);
-  };
-  const handleBarcodePhoto = async event => {
-    setBarcodeCameraActive(false);
-    setBarcodePhotoCameraActive(false);
-    const file = event.target.files?.[0];
-    event.target.value = '';
-    if (!file) return;
-    if (!['image/jpeg','image/png','image/webp'].includes(file.type)) {
-      setBarcodePhotoStatus('Choose a JPEG, PNG or WebP image.');
-      return;
-    }
-    if (file.size > 15 * 1024 * 1024) {
-      setBarcodePhotoStatus('The barcode photo must be 15 MB or smaller.');
-      return;
-    }
-    setBarcodePhotoBusy(true);
-    setBarcodePhotoStatus('Reading barcode from photo…');
-    setBarcodeError('');
-    let objectUrl = '';
-    try {
-      const [{ BrowserMultiFormatReader }, { BarcodeFormat, DecodeHintType }] = await Promise.all([
-        import(/* @vite-ignore */ 'https://esm.sh/@zxing/browser@0.2.1?bundle'),
-        import(/* @vite-ignore */ 'https://esm.sh/@zxing/library@0.23.0?bundle')
-      ]);
-      const image = new Image();
-      objectUrl = URL.createObjectURL(file);
-      image.src = objectUrl;
-      await image.decode();
-      const formats = [BarcodeFormat.EAN_13, BarcodeFormat.EAN_8, BarcodeFormat.UPC_A, BarcodeFormat.UPC_E];
-      const hints = new Map();
-      hints.set(DecodeHintType.POSSIBLE_FORMATS, formats);
-      hints.set(DecodeHintType.TRY_HARDER, true);
-      let decoded = null;
-      let invalidDecodedValue = '';
-      // Native BarcodeDetector first where present, then ZXing with several high-resolution
-      // image variants (contrast and orientation) for small or awkwardly photographed EAN labels.
-      if ('BarcodeDetector' in window) {
-        try {
-          const detector = new window.BarcodeDetector({ formats: ['ean_13', 'ean_8', 'upc_a', 'upc_e'] });
-          const nativeResults = await detector.detect(image);
-          for (const item of nativeResults) {
-            const normalized = normalizeRetailBarcode(item.rawValue);
-            if (normalized) { decoded = normalized; break; }
-            if (item.rawValue) invalidDecodedValue = item.rawValue;
-          }
-        } catch { /* Continue with ZXing on browsers with partial native support. */ }
-      }
-      if (!decoded) {
-        const maxEdge = 3200;
-        const scale = Math.min(2, maxEdge / Math.max(image.naturalWidth, image.naturalHeight));
-        const width = Math.max(1, Math.round(image.naturalWidth * scale));
-        const height = Math.max(1, Math.round(image.naturalHeight * scale));
-        const variants = [
-          { rotation: 0, contrast: 1 },
-          { rotation: 0, contrast: 1.55 },
-          { rotation: 90, contrast: 1 },
-          { rotation: 180, contrast: 1 },
-          { rotation: 270, contrast: 1 }
-        ];
-        for (const variant of variants) {
-          const sideways = variant.rotation % 180 !== 0;
-          const canvas = document.createElement('canvas');
-          canvas.width = sideways ? height : width;
-          canvas.height = sideways ? width : height;
-          const context = canvas.getContext('2d', { willReadFrequently: true });
-          if (!context) continue;
-          context.save();
-          context.translate(canvas.width / 2, canvas.height / 2);
-          context.rotate(variant.rotation * Math.PI / 180);
-          context.drawImage(image, -width / 2, -height / 2, width, height);
-          context.restore();
-          if (variant.contrast !== 1) {
-            const pixels = context.getImageData(0, 0, canvas.width, canvas.height);
-            const data = pixels.data;
-            for (let index = 0; index < data.length; index += 4) {
-              const gray = data[index] * 0.299 + data[index + 1] * 0.587 + data[index + 2] * 0.114;
-              const enhanced = Math.max(0, Math.min(255, (gray - 128) * variant.contrast + 128));
-              data[index] = data[index + 1] = data[index + 2] = enhanced;
-            }
-            context.putImageData(pixels, 0, 0);
-          }
-          try {
-            const reader = new BrowserMultiFormatReader(hints);
-            const result = reader.decodeFromCanvas(canvas);
-            const raw = result.getText?.() || result.text || '';
-            const normalized = normalizeRetailBarcode(raw);
-            if (normalized) { decoded = normalized; break; }
-            if (raw) invalidDecodedValue = raw;
-          } catch { /* Try the next orientation/contrast variant. */ }
-        }
-      }
-      if (!decoded) {
-        if (invalidDecodedValue) throw new Error('A barcode pattern was detected, but its digits/check digit could not be validated. Retake the photo with all 13 EAN-13 digits and the quiet white margins visible.');
-        throw new Error('No EAN-13/EAN-8/UPC barcode could be decoded. Try a close, straight-on photo with the complete barcode, including the digits and white margins, in focus and without glare.');
-      }
-      setBarcodeInput(decoded);
-      setBarcodePhotoStatus('Barcode found: ' + decoded + '. Select Look up product.');
-    } catch (error) {
-      setBarcodePhotoStatus(error?.message || 'Could not read a barcode from this photo. Try another image or enter the digits manually.');
-    } finally {
-      if (objectUrl) URL.revokeObjectURL(objectUrl);
-      setBarcodePhotoBusy(false);
-    }
-  };
-  const lookupBarcode = async () => {
-    if (!authUser || !cloudReady) { setBarcodeError('Sign in and wait for cloud sync before looking up a product.'); return; }
-    if (!barcodeInput.trim()) { setBarcodeError('Enter a product barcode or scan it with a connected barcode reader.'); return; }
-    setBarcodeBusy(true); setBarcodeError(''); setBarcodeProduct(null);
-    try {
-      const token = await authUser.getIdToken();
-      const response = await fetch('/api/barcode-lookup', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
-        body: JSON.stringify({ barcode: barcodeInput, countryCode: profile.countryCode || DEFAULT_COUNTRY_CODE })
-      });
-      const data = await response.json().catch(() => ({}));
-      if (!response.ok && (data?.code === 'SESSION_REVOKED' || response.status === 401)) {
-        setCloudReady(false);
-        await signOut(auth).catch(() => {});
-        throw new Error('Your session has expired. Please sign in again.');
-      }
-      if (!response.ok) throw new Error(data.error || 'Product lookup failed.');
-      setBarcodeProduct(data.product);
-    } catch (error) {
-      setBarcodeError(error.message || 'Could not look up this barcode.');
-    } finally {
-      setBarcodeBusy(false);
-    }
-  };
   const saveBarcodeProduct = async () => {
-    if (!barcodeProduct || !authUser || !cloudReady || barcodeBusy) return;
-    const n = barcodeProduct.nutrients || {};
-    if (!Number.isFinite(n.energy_kcal)) {
-      setBarcodeError('This catalogue record has no energy value per 100 g, so it cannot be added to your calorie diary safely. Check the package label or log it manually.');
-      return;
-    }
-    const nutrition = createNutritionSnapshot(n, { status: 'sourced', source: barcodeProduct.source, basis: 'per-100g' });
-    const item = {
-      name: barcodeProduct.name,
-      quantity: '100 g',
-      calories: n.energy_kcal,
-      protein: n.protein_g,
-      carbs: n.carbohydrate_g,
-      fat: n.total_fat_g,
-      fiber: n.fiber_g,
-      nutrients: n,
-      nutrition
-    };
-    const meal = {
-      id: crypto.randomUUID?.() || String(Date.now()),
-      date: today(),
-      time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false }),
-      category: 'Snack',
-      name: barcodeProduct.name,
-      countryCode: profile.countryCode || DEFAULT_COUNTRY_CODE,
-      items: [{ ...item, calories: n.energy_kcal, protein: n.protein_g, carbs: n.carbohydrate_g, fat: n.total_fat_g }],
-      nutrition,
-      analysisSnapshot: {
-        schemaVersion: 1, mealName: barcodeProduct.name, category: 'Snack',
-        countryCode: profile.countryCode || DEFAULT_COUNTRY_CODE,
-        rawPrompt: 'Barcode ' + barcodeProduct.barcode,
-        attachments: [],
-        items: [{ ...item, calories: n.energy_kcal, protein: n.protein_g, carbs: n.carbohydrate_g, fat: n.total_fat_g }],
-        totals: { calories: n.energy_kcal, protein: n.protein_g, carbs: n.carbohydrate_g, fat: n.total_fat_g, fiber: n.fiber_g },
-        assumptions: ['Product nutrient values are from the catalogue and shown per 100 g; confirm against the package label.'],
-        needsClarification: false, clarifyingQuestion: '',
-        assessment: 'Catalogue product record. Values are not independently laboratory-verified.',
-        quality: 'Sourced catalogue data', model: null, source: barcodeProduct.source,
-        analyzedAt: barcodeProduct.retrievedAt,
-        product: {
-          barcode: barcodeProduct.barcode, brand: barcodeProduct.brand,
-          quantity: barcodeProduct.quantity, sourceUrl: barcodeProduct.sourceUrl,
-          retrievedAt: barcodeProduct.retrievedAt, sourceRecordDate: barcodeProduct.sourceRecordDate || null, confidence: barcodeProduct.confidence,
-          basis: barcodeProduct.basis, market: barcodeProduct.market
-        }
-      },
-      calories: n.energy_kcal, protein: n.protein_g, carbs: n.carbohydrate_g,
-      fat: n.total_fat_g, fiber: n.fiber_g, sugar: n.total_sugars_g,
-      assessment: 'Catalogue product record. Values are not independently laboratory-verified.',
-      quality: 'Sourced catalogue data', source: barcodeProduct.source
-    };
-    setBarcodeBusy(true); setBarcodeError('');
-    try {
-      await saveCloudData(authUser.uid, { profile, weights, meals: [meal] });
-      setMeals(prev => [meal, ...prev]);
-      setBarcodeProduct(null); setBarcodeInput('');
-      setNotice('Product added to your diary using per-100 g catalogue values.');
-      setPage('Dashboard');
-    } catch (error) {
-      setBarcodeError(error.message || 'Could not save this product to your cloud diary.');
-      setSyncStatus('error');
-    } finally {
-      setBarcodeBusy(false);
-    }
+    if(!productDraft||!authUser||!cloudReady||busy)return;const n=productDraft.nutrients||{};const basis=productDraft.nutritionBasis;
+    if(!Number.isFinite(n.energy_kcal)||!['per-100g','per-100ml'].includes(basis)){setProductError('Reliable energy and per-100 g/ml basis are required. Check the package label or log manually.');return;}
+    const nutrition=createNutritionSnapshot(n,{status:'estimated',source:'Gemini product research; verify package label',basis});
+    const item={name:productDraft.name,quantity:basis==='per-100ml'?'100 ml':'100 g',calories:n.energy_kcal,protein:n.protein_g,carbs:n.carbohydrate_g,fat:n.total_fat_g,fiber:n.fiber_g,nutrients:n,nutrition};
+    const meal={id:crypto.randomUUID?.()||String(Date.now()),date:today(),time:new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit',hour12:false}),category:'Snack',name:productDraft.name,countryCode:profile.countryCode||DEFAULT_COUNTRY_CODE,items:[item],nutrition,analysisSnapshot:{schemaVersion:1,mealName:productDraft.name,category:'Snack',countryCode:profile.countryCode||DEFAULT_COUNTRY_CODE,rawPrompt:'Product photo'+(attachments[0]?.caption?': '+attachments[0].caption:''),attachments:attachments.map(({file,caption})=>({name:file.name,mimeType:file.type,originalSize:file.size,caption:caption||''})),items:[item],totals:{calories:n.energy_kcal,protein:n.protein_g,carbs:n.carbohydrate_g,fat:n.total_fat_g,fiber:n.fiber_g,nutrients:n},assumptions:productDraft.assumptions||[],needsClarification:Boolean(productDraft.needsClarification),clarifyingQuestion:productDraft.clarifyingQuestion||'',assessment:productDraft.summary||'',quality:'AI-researched product',model,source:'Gemini + Google Search',analyzedAt:productDraft.retrievedAt||new Date().toISOString(),product:{barcode:productDraft.barcode||null,brand:productDraft.brand||'',packageSize:productDraft.packageSize||'',manufacturer:productDraft.manufacturer||'',ingredients:productDraft.ingredients||'',allergens:productDraft.allergens||[],market:productDraft.market||profile.countryCode||DEFAULT_COUNTRY_CODE,nutritionBasis:basis,confidence:productDraft.confidence||'unverified',sources:productDraft.sources||[],searchQueries:productDraft.searchQueries||[],warnings:productDraft.warnings||[]}},calories:n.energy_kcal,protein:n.protein_g,carbs:n.carbohydrate_g,fat:n.total_fat_g,fiber:n.fiber_g,sugar:n.total_sugars_g,assessment:productDraft.summary||'AI-assisted product research; verify package label.',quality:'AI-researched product',source:'gemini-product-research'};
+    setBusy(true);setProductError('');try{await saveCloudData(authUser.uid,{profile,weights,meals:[meal]});setMeals(prev=>[meal,...prev]);setProductDraft(null);setPhotoType(null);clearAttachments();setNotice('Product added to your diary. Verify the package label.');setPage('Dashboard');}catch(error){setProductError(error.message||'Could not save this product.');setSyncStatus('error');}finally{setBusy(false);}
   };
   const handleAttachmentSelection = event => {
     const incoming = Array.from(event.target.files || []);
     event.target.value = '';
     if (!incoming.length) return;
+    if(photoType==='barcode'&&attachments.length+incoming.length>1){setError('Product identification accepts one photo. Remove extras first.');return;}
     if (attachments.length + incoming.length > 5) {
       setError('You can attach up to five photos per analysis.');
       return;
@@ -843,16 +518,17 @@ function App(){
   const removeAttachment = previewUrl => {
     URL.revokeObjectURL(previewUrl);
     attachmentUrlsRef.current.delete(previewUrl);
-    setAttachments(current => current.filter(item => item.previewUrl !== previewUrl));
+    setAttachments(current => current.filter(item => item.previewUrl !== previewUrl));if(attachments.length<=1){setPhotoType(null);setProductDraft(null);}
   };
   const clearAttachments = () => {
     attachments.forEach(item => {
       URL.revokeObjectURL(item.previewUrl);
       attachmentUrlsRef.current.delete(item.previewUrl);
     });
-    setAttachments([]);
+    setAttachments([]);setPhotoType(null);setProductDraft(null);
   };
-  const analyzeMeal = async () => {
+  const analyzeProductPhoto=async()=>{if(attachments.length!==1){setProductError('Choose one product photo.');return;}if(!authUser||!cloudReady){setProductError('Sign in and wait for cloud sync.');return;}setBusy(true);setProductError('');setProductDraft(null);try{const token=await authUser.getIdToken();const prepared=await compressImageFile(attachments[0].file);const response=await fetch('/api/product-analysis',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify({model,countryCode:profile.countryCode||DEFAULT_COUNTRY_CODE,caption:attachments[0].caption||'',imageAttachments:[{mimeType:prepared.mimeType,data:prepared.data}]})});const data=await response.json().catch(()=>({}));if(data?.usage)setAiUsage(data.usage);if(data?.demoUsage)setDemoUsage(data.demoUsage);if(!response.ok&&(data?.code==='SESSION_REVOKED'||response.status===401)){setCloudReady(false);await signOut(auth).catch(()=>{});throw new Error('Your session has expired. Please sign in again.');}if(!response.ok)throw new Error(data.error||'Product analysis failed.');setProductDraft(data.product||null);if(!data.product)throw new Error('No product could be identified. Try a clearer photo.');}catch(error){setProductError(error.message||'Could not analyse product.');}finally{setBusy(false);}};
+  const analyzeMeal = async () => {if(attachments.length&&!photoType){setError('Choose Food photo or Product barcode.');return;}if(photoType==='barcode')return analyzeProductPhoto();
     if(!prompt.trim() && attachments.length===0) return;
     if(!authUser || !cloudReady){setError('Your account is not connected to cloud sync. Please sign in again.');return;}
     setBusy(true);setError('');setDraft(null);
@@ -959,7 +635,7 @@ function App(){
             <div className="card quick-card"><div className="section-head"><div><h3>Quick actions</h3><p>Keep your routine moving</p></div><MoreHorizontal size={18} className="muted"/></div><button className="quick-action" onClick={()=>setPage('AI Food Logger')}><div className="quick-icon green"><MessageSquareText size={18}/></div><div><b>Log a meal with AI</b><small>Describe what you ate</small></div><ChevronRight size={17}/></button><button className="quick-action" onClick={()=>setPage('Goals')}><div className="quick-icon violet"><Scale size={18}/></div><div><b>Update your weight</b><small>Keep your progress current</small></div><ChevronRight size={17}/></button><button className="quick-action" onClick={()=>setPage('Analytics')}><div className="quick-icon orange"><BarChart3 size={18}/></div><div><b>Review your trends</b><small>See your nutrition patterns</small></div><ChevronRight size={17}/></button></div></section>
           <section className="card recent-card"><div className="section-head"><div><h3>Recent meals</h3><p>Your latest food entries</p></div><button className="text-btn" onClick={()=>setPage('Meal History')}>View history <ChevronRight size={14}/></button></div>{displayMeals.length===0?<EmptyState icon={Utensils} title="No meals logged yet" desc="Your meals will appear here once you start tracking." action="Log your first meal" onClick={()=>setPage('AI Food Logger')}/>:<div className="meal-list">{displayMeals.map(m=><MealRow key={m.id} meal={m} onDelete={removeMeal} onSelect={id=>{setSelectedMealId(id);setPage('Meal Details');}}/>)}</div>}</section>
         </>}
-        {page==='AI Food Logger'&&<><div className="page-intro"><div className="ai-badge"><Sparkles size={14}/> GEMINI-POWERED MEAL ANALYSIS</div><h2>What did you eat?</h2><p>Describe your meal naturally. NutriTrack will estimate the nutrition and explain the meal quality.</p></div><div className="logger-layout"><div className="card logger-card"><div className="logger-top"><div className="logger-icon"><Sparkles size={20}/></div><div><b>AI meal assistant</b><small>Nutrition estimates, made simple</small></div><span className="secure-label"><ShieldCheck size={13}/> Private log</span></div>{access?.status === 'trialing' || access?.status === 'active' ? <div className="field-help">{usageLoading?'Loading AI usage…':aiUsage?`AI analyses: ${aiUsage.daily.used}/${aiUsage.daily.limit} today · ${aiUsage.monthly.used}/${aiUsage.monthly.limit} this month`:'AI usage information is temporarily unavailable.'}</div> : <div className="demo-meter"><b>{demoUsage?.remaining ?? '—'} of 5 free demo analyses remaining</b><small>Try NutriTrack before starting your card-verified 3-day trial.</small></div>}<label className="field-label">MEAL TYPE</label><div className="meal-types">{['Breakfast','Lunch','Dinner','Snack'].map(x=><button key={x} className={category===x?'selected':''} onClick={()=>setCategory(x)}>{x==='Breakfast'?<Coffee size={15}/>:x==='Snack'?<Apple size={15}/>:<Utensils size={15}/>} {x}</button>)}</div><label className="field-label" htmlFor="meal-prompt">DESCRIBE YOUR MEAL</label><textarea id="meal-prompt" value={prompt} onChange={e=>setPrompt(e.target.value)} placeholder="Describe your meal, portions and cooking method — or add photos below..." rows={5}/><div className="attachment-toolbar"><div className="attachment-actions"><label className="attachment-picker"><Plus size={15}/><span>Upload photos</span><small>{attachments.length}/5</small><input type="file" accept="image/jpeg,image/png,image/webp" multiple onChange={handleAttachmentSelection} disabled={busy||!!draft||attachments.length>=5}/></label><label className="attachment-picker mobile-only"><Camera size={15}/><span>Take photo</span><input type="file" accept="image/jpeg,image/png,image/webp" capture="environment" onChange={handleAttachmentSelection} disabled={busy||!!draft||attachments.length>=5}/></label><button type="button" className="secondary-btn desktop-only" onClick={()=>{setMealPhotoCameraError('');setBarcodeCameraActive(false);setMealPhotoCameraActive(value=>!value);}} disabled={busy||!!draft||attachments.length>=5}>{mealPhotoCameraActive?'Close webcam':'Use webcam'}</button></div><small>JPEG, PNG or WebP · up to 5 photos.</small>{mealPhotoCameraActive&&<div className="meal-camera-panel"><video ref={mealPhotoVideoRef} className="barcode-camera-preview" autoPlay muted playsInline/><button type="button" className="primary-btn" onClick={captureMealPhoto}>Capture photo</button></div>}{mealPhotoCameraError&&<div className="error-box">{mealPhotoCameraError}</div>}</div>{attachments.length>0&&<div className="attachment-grid">{attachments.map(item=><div className="attachment-preview" key={item.previewUrl}><img src={item.previewUrl} alt={item.file.name}/><div><span>{item.file.name}</span><button type="button" onClick={()=>removeAttachment(item.previewUrl)} disabled={busy||!!draft} aria-label={"Remove "+item.file.name}><X size={14}/></button></div><textarea className="photo-caption" rows={2} placeholder="Optional caption for this photo…" aria-label={"Optional caption for "+item.file.name} value={item.caption||""} onChange={event=>setAttachments(current=>current.map(photo=>photo.previewUrl===item.previewUrl?{...photo,caption:event.target.value}:photo))} disabled={busy||!!draft}/></div>)}</div>}<div className="prompt-hint"><CircleHelp size={14}/> Optional: add a separate caption under each photo; these notes are sent with that photo to give the analysis more context.</div><div className="barcode-panel"><div><b>Log a packaged food by barcode</b><small>Use live camera scanning, take or upload a barcode photo, connect a USB/Bluetooth scanner, or type the UPC/EAN digits. Product lookup is separate from meal photo analysis.</small></div><div className="barcode-entry"><input aria-label="Product barcode" inputMode="numeric" autoComplete="off" placeholder="Scan or enter 8, 12, 13 or 14 digits" value={barcodeInput} onChange={event=>{setBarcodeInput(event.target.value);setBarcodeError('');setBarcodeProduct(null);}} onKeyDown={event=>{if(event.key==='Enter'){event.preventDefault();lookupBarcode();}}} disabled={barcodeBusy}/><button type="button" className="secondary-btn" onClick={lookupBarcode} disabled={barcodeBusy||!barcodeInput.trim()}>{barcodeBusy?'Looking up…':'Look up product'}</button></div><div className="barcode-camera-actions"><button type="button" className="secondary-btn" onClick={()=>{setBarcodeError('');if(barcodeCameraActive){setBarcodeCameraActive(false);setBarcodeCameraStatus('Scanner stopped. No barcode was detected.');}else{setBarcodeCameraStatus('');setBarcodePhotoCameraActive(false);setMealPhotoCameraActive(false);setBarcodeCameraActive(true);}}} disabled={barcodeBusy}>{barcodeCameraActive?'Stop live scanner':'Start live camera scanner'}</button><label className="attachment-picker"><Plus size={14}/><span>Upload photo</span><input type="file" accept="image/jpeg,image/png,image/webp" onChange={handleBarcodePhoto} disabled={barcodePhotoBusy||barcodeBusy}/></label><label className="attachment-picker mobile-only"><Camera size={14}/><span>Take photo</span><input type="file" accept="image/jpeg,image/png,image/webp" capture="environment" onChange={handleBarcodePhoto} disabled={barcodePhotoBusy||barcodeBusy}/></label><button type="button" className="secondary-btn desktop-only" onClick={()=>{setBarcodePhotoStatus('');setBarcodeCameraActive(false);setMealPhotoCameraActive(false);setBarcodePhotoCameraActive(value=>!value);}} disabled={barcodePhotoBusy||barcodeBusy}>{barcodePhotoCameraActive?'Close camera':'Take photo'}</button>{barcodePhotoCameraActive&&<div className="meal-camera-panel"><video ref={barcodePhotoVideoRef} className="barcode-camera-preview" autoPlay muted playsInline/><button type="button" className="primary-btn" onClick={captureBarcodePhoto}>Capture photo</button></div>}{barcodeCameraActive&&<><video ref={barcodeVideoRef} className="barcode-camera-preview" autoPlay muted playsInline/><small className="barcode-camera-note">{barcodeCameraStatus||'Starting scanner…'} Keep the full barcode in frame, steady and well lit.</small></>}{barcodePhotoStatus&&<small className="barcode-camera-note">{barcodePhotoStatus}</small>}</div><small className="barcode-camera-note">USB/Bluetooth scanners usually behave like a keyboard: pair/connect the scanner in your device settings, click the barcode field, then scan. The digits should type into the field automatically; many scanners also send Enter to start lookup. If yours does not, press Look up product. The barcode decoder is downloaded from esm.sh on demand; camera/photo decoding runs locally in your browser and barcode images are not uploaded.</small>{barcodeError&&<div className="error-box">{barcodeError}</div>}{barcodeProduct&&<div className="barcode-result"><div><b>{barcodeProduct.name}</b><small>{[barcodeProduct.brand,barcodeProduct.quantity].filter(Boolean).join(' · ')||'Packaged food'} · {barcodeProduct.barcode}</small></div><div className="barcode-macros"><span>{barcodeProduct.nutrients.energy_kcal==null?'Energy unavailable':Math.round(barcodeProduct.nutrients.energy_kcal)+' kcal'}</span><span>{barcodeProduct.nutrients.protein_g==null?'Protein unavailable':barcodeProduct.nutrients.protein_g+' g protein'}</span><span>{barcodeProduct.nutrients.carbohydrate_g==null?'Carbs unavailable':barcodeProduct.nutrients.carbohydrate_g+' g carbs'}</span><span>{barcodeProduct.nutrients.total_fat_g==null?'Fat unavailable':barcodeProduct.nutrients.total_fat_g+' g fat'}</span></div><small>{barcodeProduct.source} · per 100 g · retrieved {new Date(barcodeProduct.retrievedAt).toLocaleString()}</small><small>{barcodeProduct.sourceRecordDate?`Source record date: ${barcodeProduct.sourceRecordDate}`:'Source record date not provided'}</small><small>{barcodeProduct.warning}</small><a href={barcodeProduct.sourceUrl} target="_blank" rel="noreferrer">View source record</a><button type="button" className="primary-btn" onClick={saveBarcodeProduct} disabled={barcodeBusy||barcodeProduct.nutrients.energy_kcal==null}>Add 100 g to diary</button></div>}</div>{error&&<div className="error-box"><X size={15}/>{error}</div>}<button className="primary-btn full-btn" onClick={analyzeMeal} disabled={busy||(!prompt.trim()&&attachments.length===0)||(access?.status !== 'trialing' && access?.status !== 'active' && !!demoUsage && demoUsage.remaining<=0)||((access?.status === 'trialing'||access?.status === 'active')&&!!aiUsage&&(aiUsage.daily.remaining<=0||aiUsage.monthly.remaining<=0))}>{busy?<><LoaderCircle className="spin" size={17}/> Analysing your meal...</>:<><Sparkles size={17}/> Analyse meal</>}</button><div className="privacy-note"><ShieldCheck size={14}/> Your text and selected photos are sent through NutriTrack’s Worker to Gemini for analysis. Original photos are not retained; only attachment metadata is saved with the meal.</div></div><div className="card tips-card"><div className="tips-icon"><Zap size={18}/></div><h3>Get better estimates</h3><ul><li>Mention the number of pieces or serving size.</li><li>Include oil, ghee, butter or sauces when you can.</li><li>Say whether food was homemade or restaurant-prepared.</li></ul><div className="example-prompt"><small>EXAMPLE PROMPT</small><p>“2 homemade chapatis, 1 cup dal tadka with 1 tsp ghee, and a small bowl of cucumber raita.”</p></div></div></div>{draft&&<div className="card draft-card"><div className="section-head"><div><div className="ai-badge"><Sparkles size={13}/> AI ESTIMATE</div><h3>{draft.meal_name||'Meal breakdown'}</h3><p>Review the estimate before saving.</p></div><button className="icon-btn" onClick={()=>setDraft(null)}><X size={18}/></button></div>{draft.needs_clarification&&<div className="warning-box"><CircleHelp size={16}/><div><b>One detail could improve accuracy</b><p>{draft.clarifying_question}</p></div></div>}<div className="draft-total"><strong>{fmt(draft.totals?.calories)}</strong><span>kcal estimated</span><span className="quality-pill">{draft.quality||'Estimated'}</span></div><div className="draft-macros">{[['Protein',draft.totals?.protein,'blue'],['Carbs',draft.totals?.carbs,'yellow'],['Fat',draft.totals?.fat,'purple'],['Fibre',draft.totals?.fiber,'green']].map(([n,v,c])=><div key={n}><span>{n}</span><b>{fmt(v)}g</b></div>)}</div><div className="food-breakdown">{(draft.items||[]).map((it,i)=><div className="food-line" key={i}><div><b>{it.name}</b><small>{fmt(it.protein)}g protein · {fmt(it.carbs)}g carbs · {fmt(it.fat)}g fat</small></div><strong>{fmt(it.calories)} <small>kcal</small></strong></div>)}</div><div className="assessment"><div><HeartPulse size={17}/> Meal quality assessment</div><p>{draft.assessment}</p>{draft.assumptions?.length>0&&<small>Assumptions: {draft.assumptions.join('; ')}</small>}</div><div className="draft-actions"><button className="secondary-btn" onClick={()=>setDraft(null)}>Discard</button><button className="primary-btn" onClick={saveMeal}><Check size={17}/> Save meal to diary</button></div></div>}</>}
+        {page==='AI Food Logger'&&<><div className="page-intro"><div className="ai-badge"><Sparkles size={14}/> GEMINI-POWERED MEAL ANALYSIS</div><h2>What did you eat?</h2><p>Describe your meal naturally. NutriTrack will estimate the nutrition and explain the meal quality.</p></div><div className="logger-layout"><div className="card logger-card"><div className="logger-top"><div className="logger-icon"><Sparkles size={20}/></div><div><b>AI meal assistant</b><small>Nutrition estimates, made simple</small></div><span className="secure-label"><ShieldCheck size={13}/> Private log</span></div>{access?.status === 'trialing' || access?.status === 'active' ? <div className="field-help">{usageLoading?'Loading AI usage…':aiUsage?`AI analyses: ${aiUsage.daily.used}/${aiUsage.daily.limit} today · ${aiUsage.monthly.used}/${aiUsage.monthly.limit} this month`:'AI usage information is temporarily unavailable.'}</div> : <div className="demo-meter"><b>{demoUsage?.remaining ?? '—'} of 5 free demo analyses remaining</b><small>Try NutriTrack before starting your card-verified 3-day trial.</small></div>}{(attachments.length===0||photoType==='food')&&<><label className="field-label">MEAL TYPE</label><div className="meal-types">{['Breakfast','Lunch','Dinner','Snack'].map(x=><button key={x} className={category===x?'selected':''} onClick={()=>setCategory(x)}>{x==='Breakfast'?<Coffee size={15}/>:x==='Snack'?<Apple size={15}/>:<Utensils size={15}/>} {x}</button>)}</div><label className="field-label" htmlFor="meal-prompt">DESCRIBE YOUR MEAL</label><textarea id="meal-prompt" value={prompt} onChange={e=>setPrompt(e.target.value)} placeholder="Describe your meal, portions and cooking method — or add photos below..." rows={5}/></> }<div className="attachment-toolbar"><div className="attachment-actions"><label className="attachment-picker"><Plus size={15}/><span>Upload photos</span><small>{attachments.length}/5</small><input type="file" accept="image/jpeg,image/png,image/webp" multiple onChange={handleAttachmentSelection} disabled={busy||!!draft||attachments.length>=5}/></label><label className="attachment-picker mobile-only"><Camera size={15}/><span>Take photo</span><input type="file" accept="image/jpeg,image/png,image/webp" capture="environment" onChange={handleAttachmentSelection} disabled={busy||!!draft||attachments.length>=5}/></label><button type="button" className="secondary-btn desktop-only" onClick={()=>{setMealPhotoCameraError('');setBarcodeCameraActive(false);setMealPhotoCameraActive(value=>!value);}} disabled={busy||!!draft||attachments.length>=5}>{mealPhotoCameraActive?'Close camera':'Take photo'}</button></div><small>JPEG, PNG or WebP · up to 5 photos.</small>{mealPhotoCameraActive&&<div className="meal-camera-panel"><video ref={mealPhotoVideoRef} className="barcode-camera-preview" autoPlay muted playsInline/><button type="button" className="primary-btn" onClick={captureMealPhoto}>Capture photo</button></div>}{mealPhotoCameraError&&<div className="error-box">{mealPhotoCameraError}</div>}</div>{attachments.length>0&&<div className="attachment-grid">{attachments.map(item=><div className="attachment-preview" key={item.previewUrl}><img src={item.previewUrl} alt={item.file.name}/><div><span>{item.file.name}</span><button type="button" onClick={()=>removeAttachment(item.previewUrl)} disabled={busy||!!draft} aria-label={"Remove "+item.file.name}><X size={14}/></button></div><textarea className="photo-caption" rows={2} placeholder="Optional caption for this photo…" aria-label={"Optional caption for "+item.file.name} value={item.caption||""} onChange={event=>setAttachments(current=>current.map(photo=>photo.previewUrl===item.previewUrl?{...photo,caption:event.target.value}:photo))} disabled={busy||!!draft}/></div>)}</div>}<div className="prompt-hint"><CircleHelp size={14}/> Optional: add a separate caption under each photo; these notes are sent with that photo to give the analysis more context.</div>{attachments.length>0&&<div className="photo-type-picker"><b>What does this photo show?</b><div><button type="button" className={photoType==='food'?'selected':''} onClick={()=>{setPhotoType('food');setProductDraft(null);setProductError('');setError('');}}>Food photo</button><button type="button" className={photoType==='barcode'?'selected':''} onClick={()=>{if(attachments.length!==1){setError('Product identification accepts one photo. Remove extras first.');return;}setPhotoType('barcode');setDraft(null);setProductError('');setError('');}}>Product barcode</button></div>{photoType==='barcode'&&<small>Take one clear photo showing the barcode and product label. The optional caption is sent as context.</small>}</div>}{photoType==='barcode'&&<div className="product-result-wrap">{productError&&<div className="error-box">{productError}</div>}{productDraft&&<div className="product-result"><b>{productDraft.name}</b><small>{[productDraft.brand,productDraft.packageSize,productDraft.barcode].filter(Boolean).join(' · ')}</small><p>{productDraft.summary||'AI-assisted product identification. Verify against the package.'}</p><div className="barcode-macros"><span>{productDraft.nutrients?.energy_kcal==null?'Energy unavailable':Math.round(productDraft.nutrients.energy_kcal)+' kcal'}</span><span>{productDraft.nutrients?.protein_g==null?'Protein unavailable':productDraft.nutrients.protein_g+' g protein'}</span><span>{productDraft.nutrients?.carbohydrate_g==null?'Carbs unavailable':productDraft.nutrients.carbohydrate_g+' g carbs'}</span><span>{productDraft.nutrients?.total_fat_g==null?'Fat unavailable':productDraft.nutrients.total_fat_g+' g fat'}</span></div>{productDraft.ingredients&&<small>Ingredients: {productDraft.ingredients}</small>}{productDraft.allergens?.length>0&&<small>Allergens: {productDraft.allergens.join(', ')}</small>}<small>Basis: {productDraft.nutritionBasis||'unknown'} · AI-interpreted, not independently verified.</small>{(productDraft.warnings||[]).map((w,i)=><small key={i}>{w}</small>}{(productDraft.sources||[]).length>0&&<div className="product-sources"><b>Web sources</b>{productDraft.sources.map((src,i)=><a key={src.url||i} href={src.url} target="_blank" rel="noreferrer">{src.title||src.url}</a>)}</div>}{(productDraft.searchQueries||[]).length>0&&<small>Google Search queries: {productDraft.searchQueries.join(' · ')}</small>}<button type="button" className="primary-btn" onClick={saveBarcodeProduct} disabled={busy||productDraft.nutrients?.energy_kcal==null||!['per-100g','per-100ml'].includes(productDraft.nutritionBasis)}>Add 100 {productDraft.nutritionBasis==='per-100ml'?'ml':'g'} to diary</button></div>}</div>}</div>{error&&<div className="error-box"><X size={15}/>{error}</div>}<button className="primary-btn full-btn" onClick={analyzeMeal} disabled={busy||(attachments.length>0&&!photoType)||(photoType==='barcode'&&attachments.length!==1)||(!prompt.trim()&&attachments.length===0)||(access?.status !== 'trialing' && access?.status !== 'active' && !!demoUsage && demoUsage.remaining<=0)||((access?.status === 'trialing'||access?.status === 'active')&&!!aiUsage&&(aiUsage.daily.remaining<=0||aiUsage.monthly.remaining<=0))}>{busy?<><LoaderCircle className="spin" size={17}/> Analysing...</>:<><Sparkles size={17}/> {photoType==='barcode'?'Analyse product':'Analyse meal'}</>}</button><div className="privacy-note"><ShieldCheck size={14}/> Your selected photo and optional caption are sent through NutriTrack’s Worker to Gemini. Product identification uses Google Search grounding when available. Original photos are not retained; only attachment metadata and captions are saved with the meal.</div></div><div className="card tips-card"><div className="tips-icon"><Zap size={18}/></div><h3>Get better estimates</h3><ul><li>Mention the number of pieces or serving size.</li><li>Include oil, ghee, butter or sauces when you can.</li><li>Say whether food was homemade or restaurant-prepared.</li></ul><div className="example-prompt"><small>EXAMPLE PROMPT</small><p>“2 homemade chapatis, 1 cup dal tadka with 1 tsp ghee, and a small bowl of cucumber raita.”</p></div></div></div>{draft&&<div className="card draft-card"><div className="section-head"><div><div className="ai-badge"><Sparkles size={13}/> AI ESTIMATE</div><h3>{draft.meal_name||'Meal breakdown'}</h3><p>Review the estimate before saving.</p></div><button className="icon-btn" onClick={()=>setDraft(null)}><X size={18}/></button></div>{draft.needs_clarification&&<div className="warning-box"><CircleHelp size={16}/><div><b>One detail could improve accuracy</b><p>{draft.clarifying_question}</p></div></div>}<div className="draft-total"><strong>{fmt(draft.totals?.calories)}</strong><span>kcal estimated</span><span className="quality-pill">{draft.quality||'Estimated'}</span></div><div className="draft-macros">{[['Protein',draft.totals?.protein,'blue'],['Carbs',draft.totals?.carbs,'yellow'],['Fat',draft.totals?.fat,'purple'],['Fibre',draft.totals?.fiber,'green']].map(([n,v,c])=><div key={n}><span>{n}</span><b>{fmt(v)}g</b></div>)}</div><div className="food-breakdown">{(draft.items||[]).map((it,i)=><div className="food-line" key={i}><div><b>{it.name}</b><small>{fmt(it.protein)}g protein · {fmt(it.carbs)}g carbs · {fmt(it.fat)}g fat</small></div><strong>{fmt(it.calories)} <small>kcal</small></strong></div>)}</div><div className="assessment"><div><HeartPulse size={17}/> Meal quality assessment</div><p>{draft.assessment}</p>{draft.assumptions?.length>0&&<small>Assumptions: {draft.assumptions.join('; ')}</small>}</div><div className="draft-actions"><button className="secondary-btn" onClick={()=>setDraft(null)}>Discard</button><button className="primary-btn" onClick={saveMeal}><Check size={17}/> Save meal to diary</button></div></div>}</>}
         {page==='Meal Details'&&selectedMeal&&<><div className="page-intro"><button className="text-btn" onClick={()=>setPage('Meal History')}><ChevronDown size={14}/> Back to food diary</button><h2>{selectedMeal.name}</h2><p>{selectedMeal.date} · {selectedMeal.time} · {selectedMeal.category} · {selectedMeal.countryCode||selectedMeal.analysisSnapshot?.countryCode||profile.countryCode||DEFAULT_COUNTRY_CODE}</p></div><div className="card detail-card"><div className="section-head"><div><h3>Nutrition overview</h3><p>Saved analysis snapshot · schema v{selectedMeal.nutrition?.schemaVersion||'legacy'}</p></div><span className="quality-pill">{selectedMeal.quality||'Logged'}</span></div><div className="detail-nutrient-grid">{NUTRIENTS.map(([key,label,unit,group])=>{const entry=getMealNutrientEntry(selectedMeal,key,unit);return <div className="detail-nutrient" key={key}><span>{label}</span><b>{entry?.value===null||entry?.value===undefined?'Not available':`${fmt(entry.value)} ${entry.unit||unit}`}</b><small>{entry?.status==='estimated'?'AI estimate':entry?.status==='sourced'?(entry?.source||'Sourced data'):'Unavailable'}</small></div>})}</div></div><div className="card detail-card"><h3>Food items and portions</h3>{(selectedMeal.items||selectedMeal.analysisSnapshot?.items||[]).length===0?<p className="field-help">No itemized breakdown was saved for this older meal.</p>:(selectedMeal.items||selectedMeal.analysisSnapshot?.items||[]).map((item,index)=><div className="detail-food" key={index}><b>{item.name||'Food item'}</b><small>{item.calories==null?'—':fmt(item.calories)+' kcal'} · {item.protein==null?'—':fmt(item.protein)+'g protein'} · {item.carbs==null?'—':fmt(item.carbs)+'g carbs'} · {item.fat==null?'—':fmt(item.fat)+'g fat'}</small>{item.nutrition?.nutrients&&<div className="detail-mini-nutrients">{NUTRIENTS.filter(([key])=>item.nutrition.nutrients[key]?.value!==null&&item.nutrition.nutrients[key]?.value!==undefined).map(([key,label,unit])=><span key={key}>{label}: {fmt(item.nutrition.nutrients[key].value)} {item.nutrition.nutrients[key].unit||unit}</span>)}</div>}</div>)}</div>{(selectedMeal.analysisSnapshot?.attachments||[]).length>0&&<div className="card detail-card"><h3>Photos used for this analysis</h3>{selectedMeal.analysisSnapshot.attachments.map((item,index)=><div className="detail-food" key={index}><b>{item.name||"Meal photo"}</b><small>{item.mimeType||"Image"} · {Math.round((item.originalSize||0)/1024)} KB · Original photo was not retained</small>{item.caption&&<small>Caption: {item.caption}</small>}</div>)}</div>}{selectedMeal.analysisSnapshot?.product&&<div className="card detail-card"><h3>Product identification & provenance</h3><div className="detail-food"><b>Barcode {selectedMeal.analysisSnapshot.product.barcode}</b><small>{[selectedMeal.analysisSnapshot.product.brand,selectedMeal.analysisSnapshot.product.quantity].filter(Boolean).join(' · ')||'Packaged product'}</small><small>Source: {selectedMeal.analysisSnapshot.product.source||selectedMeal.source||'Catalogue'} · {selectedMeal.analysisSnapshot.product.basis||'Per 100 g'}</small><small>Retrieved: {selectedMeal.analysisSnapshot.product.retrievedAt?new Date(selectedMeal.analysisSnapshot.product.retrievedAt).toLocaleString():'Not recorded'}</small>{selectedMeal.analysisSnapshot.product.sourceRecordDate&&<small>Source record date: {selectedMeal.analysisSnapshot.product.sourceRecordDate}</small>}<a href={selectedMeal.analysisSnapshot.product.sourceUrl} target="_blank" rel="noreferrer">Open original catalogue record</a></div></div>}<div className="card detail-card"><h3>Assessment and assumptions</h3><p className="detail-assessment">{selectedMeal.assessment||selectedMeal.analysisSnapshot?.assessment||'No assessment was saved.'}</p>{(selectedMeal.analysisSnapshot?.assumptions||[]).length>0&&<><b className="detail-subhead">Assumptions</b><ul className="detail-list">{selectedMeal.analysisSnapshot.assumptions.map((item,index)=><li key={index}>{item}</li>)}</ul></>}{selectedMeal.analysisSnapshot?.needsClarification&&<div className="warning-box"><CircleHelp size={15}/>{selectedMeal.analysisSnapshot.clarifyingQuestion||'The analysis indicated that a clarification could improve accuracy.'}</div>}{selectedMeal.analysisSnapshot?.rawPrompt&&<><b className="detail-subhead">Original description</b><p className="detail-prompt">{selectedMeal.analysisSnapshot.rawPrompt}</p></>}<small className="field-help">Nutritional values are estimates unless explicitly marked as sourced. Unavailable values are not treated as zero.</small></div></>}
         {page==='Meal History'&&<><div className="page-intro"><h2>Your food diary</h2><p>Every meal, in one place. Review and manage your nutrition history.</p></div><div className="card history-card"><div className="section-head"><div><h3>All meals</h3><p>{meals.length} meals recorded on this device</p></div><button className="primary-btn small-btn" onClick={()=>setPage('AI Food Logger')}><Plus size={16}/> Add meal</button></div>{meals.length===0?<EmptyState icon={History} title="Your diary is empty" desc="Start by logging your first meal with AI." action="Log a meal" onClick={()=>setPage('AI Food Logger')}/>:<div className="meal-list">{meals.map(m=><MealRow key={m.id} meal={m} onDelete={removeMeal} onSelect={id=>{setSelectedMealId(id);setPage('Meal Details');}} showDate/>)}</div>}</div></>}
         {page==='Analytics'&&<><div className="page-intro"><h2>Your nutrition insights</h2><p>Look beyond individual meals and understand your habits over time.</p></div><div className="stats-grid analytics-stats"><StatCard icon={Flame} label="TODAY'S INTAKE" value={`${fmt(totals.calories)} kcal`} sub={`${Math.round(progress)}% of daily goal`} color="orange"/><StatCard icon={Activity} label="PROTEIN TODAY" value={`${fmt(totals.protein)} g`} sub={`Target ${targets.protein} g`} color="green"/><StatCard icon={CalendarDays} label="MEALS LOGGED" value={todayMeals.length} sub="Today" color="violet"/></div><div className="card chart-card analytics-chart"><div className="section-head"><div><h3>Daily calorie intake</h3><p>Last seven days</p></div><span className="chart-legend"><i/> Calories</span></div><div className="chart-wrap tall"><ResponsiveContainer width="100%" height="100%"><AreaChart data={chartData} margin={{top:12,right:10,left:-18,bottom:0}}><defs><linearGradient id="anaFill" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="#a7d96b" stopOpacity={.25}/><stop offset="95%" stopColor="#a7d96b" stopOpacity={0}/></linearGradient></defs><CartesianGrid stroke="#292e27" strokeDasharray="3 5" vertical={false}/><XAxis dataKey="day" axisLine={false} tickLine={false} tick={{fill:'#858d7e',fontSize:12}} dy={10}/><YAxis axisLine={false} tickLine={false} tick={{fill:'#858d7e',fontSize:11}}/><Tooltip contentStyle={{background:'#20251e',border:'1px solid #343c30',borderRadius:10,color:'#f4f5ef'}}/><Area type="monotone" dataKey="calories" stroke="#a7d96b" strokeWidth={2.5} fill="url(#anaFill)"/></AreaChart></ResponsiveContainer></div></div><div className="card chart-card nutrient-trend-card"><div className="section-head"><div><h3>Micronutrient & nutrient trends</h3><p>Observed values from saved meals, with data coverage shown</p></div></div><div className="trend-controls"><label><span className="field-label">NUTRIENT</span><select value={trendNutrient} onChange={event=>setTrendNutrient(event.target.value)}><option value="sodium_mg">Sodium (mg)</option><option value="added_sugars_g">Added sugars (g)</option><option value="fiber_g">Fibre (g)</option><option value="iron_mg">Iron (mg)</option><option value="vitamin_b12_ug">Vitamin B12 (µg)</option><option value="vitamin_c_mg">Vitamin C (mg)</option></select></label><div className="trend-periods" role="group" aria-label="Trend aggregation period">{[['daily','Daily'],['weekly','Weekly'],['monthly','Monthly']].map(([value,label])=><button type="button" key={value} className={trendPeriod===value?'chosen':''} onClick={()=>setTrendPeriod(value)}>{label}</button>)}</div></div>{nutrientTrend.length===0?<div className="trend-empty"><b>No meal data yet</b><small>Save meals with available nutrient information to build this trend.</small></div>:<>{trendReference&&<div className="trend-reference"><div><b>{trendReference.kind==='upper-limit'?'Public-health upper limit':'Daily reference value'}</b><span>{trendReference.label}: {trendReference.value} {trendReference.unit}</span><small>{trendPeriod==='daily'?'For context only; food logging may be incomplete.':'Daily benchmark shown for context; the selected chart buckets are '+trendPeriod+' totals and are not directly comparable.'}</small></div><a href={trendReference.sourceUrl} target="_blank" rel="noreferrer">Source: {trendReference.source}</a></div>}<div className="trend-coverage"><div><b>{latestTrend?Math.round(latestTrend.coverage*100):0}%</b><small>coverage in latest period</small></div><div><b>{latestTrend?.knownMeals||0} / {latestTrend?.mealCount||0}</b><small>meals with known {trendMeta[0].toLowerCase()} values</small></div><div><b>{latestTrend?.observedTotal==null?'—':Number(latestTrend.observedTotal.toFixed(2))+' '+trendMeta[1]}</b><small>known-value subtotal only</small></div></div><div className="chart-wrap tall"><ResponsiveContainer width="100%" height="100%"><AreaChart data={nutrientTrend} margin={{top:12,right:10,left:-18,bottom:0}}><defs><linearGradient id="nutrientFill" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="#8bbd70" stopOpacity={.25}/><stop offset="95%" stopColor="#8bbd70" stopOpacity={0}/></linearGradient></defs><CartesianGrid stroke="#292e27" strokeDasharray="3 5" vertical={false}/><XAxis dataKey="period" axisLine={false} tickLine={false} tick={{fill:'#858d7e',fontSize:11}} dy={10}/><YAxis axisLine={false} tickLine={false} tick={{fill:'#858d7e',fontSize:11}}/><Tooltip contentStyle={{background:'#20251e',border:'1px solid #343c30',borderRadius:10,color:'#f4f5ef'}} formatter={(value,name,props)=>[value==null?'No known values':Number(value).toFixed(2)+' '+trendMeta[1], 'Known-value subtotal']} labelFormatter={(label,index)=>{const item=nutrientTrend.find(row=>row.period===label);return item?label+' · '+Math.round(item.coverage*100)+'% coverage':''}}/><Area type="monotone" dataKey="observedTotal" stroke="#a7d96b" strokeWidth={2.5} fill="url(#nutrientFill)" connectNulls={false}/></AreaChart></ResponsiveContainer></div><small className="trend-disclaimer">These are partial observed subtotals, not complete daily intake totals or adequacy scores. Unknown nutrients are excluded, never treated as zero. Coverage is the share of logged meals with a known value.</small></>}</div><div className="card insight-card"><div className="insight-icon"><Sparkles size={18}/></div><div><b>Build a useful baseline</b><p>Log meals consistently for at least 7–14 days. Your trend data will become more informative as you build a history.</p></div></div></>}
@@ -992,11 +668,11 @@ function App(){
           </div>
           <div className="card settings-card"><div className="settings-title"><div className="settings-icon gemini"><Sparkles size={19}/></div><div><h3>NutriTrack AI</h3><p>Managed Gemini service for meal analysis.</p></div><span className="connected-dot"/></div><div className="field-help">AI requests are securely sent through NutriTrack's server. Your API key is never stored in this browser.</div><label className="field-label">GEMINI MODEL</label><select value={model} onChange={e=>{setModel(e.target.value);}}><option value="gemini-3.5-flash-lite">Gemini 3.5 Flash-Lite · lower cost</option><option value="gemini-3.8-flash">Gemini 3.8 Flash</option></select><div className="settings-actions"><button className="secondary-btn" onClick={testConnection} disabled={busy||!authUser}>{busy?<LoaderCircle className="spin" size={15}/>:<Zap size={15}/>} Test AI service</button></div>{!authUser&&<div className="field-help">Sign in with Google in the Account & cloud sync section to use AI.</div>}{error&&<div className="error-box">{error}</div>}</div>
           <div className="card settings-card"><div className="settings-title"><div className="settings-icon"><Wallet size={19}/></div><div><h3>Data & backups</h3><p>Your meals and profile are stored in your cloud account.</p></div></div><div className="storage-info"><div><b>{meals.length}</b><small>Meals stored</small></div><div><b>{weights.length}</b><small>Weight entries</small></div><div><b>{authUser ? (syncStatus === 'error' ? 'Issue' : 'Cloud') : 'Local'}</b><small>Storage mode</small></div></div><button className="backup-action" onClick={exportData}><CloudDownload size={17}/><div><b>Export backup</b><small>Download profile, meals and weight history as JSON</small></div><ChevronRight size={16}/></button><label className="backup-action import-label"><CloudDownload size={17}/><div><b>Import backup</b><small>Restore from a NutriTrack JSON backup</small></div><ChevronRight size={16}/><input type="file" accept="application/json,.json" onChange={importData}/></label><div className="field-help">Import replaces your account profile and history. Export backups regularly.</div></div>
-          <div className="card settings-card"><div className="settings-title"><div className="settings-icon"><ShieldCheck size={19}/></div><div><h3>Privacy & security</h3><p>Understand where your information goes.</p></div></div><div className="privacy-list"><p><Check size={15}/> Meal history and goals are stored in your authenticated cloud account.</p><p><Check size={15}/> Meal descriptions and selected photos are sent to Gemini only when you request analysis; original photos are not retained.</p><p><Check size={15}/> Barcode lookups query Open Food Facts. Product records are community-contributed and should be checked against the package label.</p><p><Check size={15}/> Nutrition values are marked as AI estimates, sourced catalogue values or unavailable; missing values are never assumed to be zero.</p><p><Check size={15}/> An account is required to access NutriTrack AI.</p><p><Check size={15}/> Gemini credentials are kept on the server and are not exposed in the browser.</p></div><button className="secondary-btn" onClick={handleRevokeSessions} disabled={sessionRevokeBusy||accountDeleteBusy}>{sessionRevokeBusy?<LoaderCircle className="spin" size={15}/>:<LogOut size={15}/>} {sessionRevokeBusy?'Signing out everywhere…':'Sign out on all devices'}</button>{sessionRevokeError&&<div className="error-box">{sessionRevokeError}</div>}<button className="danger-btn" onClick={handleDeleteAccount} disabled={accountDeleteBusy}>{accountDeleteBusy?<LoaderCircle className="spin" size={15}/>:<Trash2 size={15}/>} {accountDeleteBusy?'Deleting account…':'Delete account permanently'}</button>{accountDeleteError&&<div className="error-box">{accountDeleteError}</div>}<div className="field-help">Permanently deletes your sign-in, cloud data and usage records. Any Razorpay subscription is cancelled immediately before deletion.</div></div></div></>}
+          <div className="card settings-card"><div className="settings-title"><div className="settings-icon"><ShieldCheck size={19}/></div><div><h3>Privacy & security</h3><p>Understand where your information goes.</p></div></div><div className="privacy-list"><p><Check size={15}/> Meal history and goals are stored in your authenticated cloud account.</p><p><Check size={15}/> Meal descriptions and selected photos are sent to Gemini only when you request analysis; original photos are not retained.</p><p><Check size={15}/> Product photos are sent to Gemini with Google Search grounding. AI-interpreted details may be incomplete or incorrect; verify the product and nutrition label.</p><p><Check size={15}/> Nutrition values are marked as AI estimates, sourced catalogue values or unavailable; missing values are never assumed to be zero.</p><p><Check size={15}/> An account is required to access NutriTrack AI.</p><p><Check size={15}/> Gemini credentials are kept on the server and are not exposed in the browser.</p></div><button className="secondary-btn" onClick={handleRevokeSessions} disabled={sessionRevokeBusy||accountDeleteBusy}>{sessionRevokeBusy?<LoaderCircle className="spin" size={15}/>:<LogOut size={15}/>} {sessionRevokeBusy?'Signing out everywhere…':'Sign out on all devices'}</button>{sessionRevokeError&&<div className="error-box">{sessionRevokeError}</div>}<button className="danger-btn" onClick={handleDeleteAccount} disabled={accountDeleteBusy}>{accountDeleteBusy?<LoaderCircle className="spin" size={15}/>:<Trash2 size={15}/>} {accountDeleteBusy?'Deleting account…':'Delete account permanently'}</button>{accountDeleteError&&<div className="error-box">{accountDeleteError}</div>}<div className="field-help">Permanently deletes your sign-in, cloud data and usage records. Any Razorpay subscription is cancelled immediately before deletion.</div></div></div></>}
       </div>
       <footer className="footer"><span>© {new Date().getFullYear()} NutriTrack AI</span><span>Made for mindful everyday nutrition <HeartPulse size={13}/></span></footer>
     </main>
-    {showSetup&&<div className="modal-backdrop"><div className="setup-modal"><div className="setup-brand"><div className="brand-mark"><Apple size={22}/></div><span>NutriTrack <b>AI</b></span></div><div className="setup-step">WELCOME · QUICK SETUP</div><h2>Your nutrition journey starts here.</h2><p>Set your country and profile details so food names and nutrition references use the right context. You can log by text, photos or packaged-food barcode. AI values are estimates; catalogue values are source-attributed and should be checked against the package.</p><div className="setup-fields"><NumberField label="Age" value={profile.age} suffix="years" onChange={v=>setProfile(p=>({...p,age:+v}))}/><NumberField label="Height" value={profile.height} suffix="cm" onChange={v=>setProfile(p=>({...p,height:+v}))}/><NumberField label="Current weight" value={profile.weight} suffix="kg" onChange={v=>setProfile(p=>({...p,weight:+v}))}/><NumberField label="Target weight" value={profile.targetWeight} suffix="kg" onChange={v=>setProfile(p=>({...p,targetWeight:+v}))}/><label className="number-field"><span>Sex for calorie & reference estimates</span><select value={profile.sex||'male'} onChange={e=>setProfile(p=>({...p,sex:e.target.value}))}><option value="male">Male</option><option value="female">Female</option></select></label><label className="number-field"><span>Work category for fibre reference</span><select value={profile.workCategory||'sedentary'} onChange={e=>setProfile(p=>({...p,workCategory:e.target.value}))}><option value="sedentary">Sedentary work</option><option value="moderate">Moderate work</option><option value="heavy">Heavy work</option></select></label></div><CountryField value={profile.countryCode||DEFAULT_COUNTRY_CODE} onChange={countryCode=>setProfile(p=>({...p,countryCode}))}/><label className="field-label">YOUR PRIMARY GOAL</label><div className="goal-options setup-goals">{[['lose','Lose weight',ArrowDownRight],['maintain','Maintain',Scale],['gain','Gain weight',ArrowUpRight]].map(([v,l,I])=><button key={v} className={profile.goal===v?'chosen':''} onClick={()=>setProfile(p=>({...p,goal:v}))}><I size={17}/><b>{l}</b></button>)}</div><button className="primary-btn full-btn" onClick={()=>{setShowSetup(false);setPage('Settings');}}>Continue to AI setup <ChevronRight size={16}/></button><button className="skip-btn" onClick={()=>{setShowSetup(false);}}>I'll configure this later</button><small className="setup-foot">You can change all of these details later in Goals and Settings.</small></div></div>}
+    {showSetup&&<div className="modal-backdrop"><div className="setup-modal"><div className="setup-brand"><div className="brand-mark"><Apple size={22}/></div><span>NutriTrack <b>AI</b></span></div><div className="setup-step">WELCOME · QUICK SETUP</div><h2>Your nutrition journey starts here.</h2><p>Set your country and profile details so food names and nutrition references use the right context. You can log by text or add a photo, then choose Food photo or Product barcode. AI-researched product details should be checked against the package.</p><div className="setup-fields"><NumberField label="Age" value={profile.age} suffix="years" onChange={v=>setProfile(p=>({...p,age:+v}))}/><NumberField label="Height" value={profile.height} suffix="cm" onChange={v=>setProfile(p=>({...p,height:+v}))}/><NumberField label="Current weight" value={profile.weight} suffix="kg" onChange={v=>setProfile(p=>({...p,weight:+v}))}/><NumberField label="Target weight" value={profile.targetWeight} suffix="kg" onChange={v=>setProfile(p=>({...p,targetWeight:+v}))}/><label className="number-field"><span>Sex for calorie & reference estimates</span><select value={profile.sex||'male'} onChange={e=>setProfile(p=>({...p,sex:e.target.value}))}><option value="male">Male</option><option value="female">Female</option></select></label><label className="number-field"><span>Work category for fibre reference</span><select value={profile.workCategory||'sedentary'} onChange={e=>setProfile(p=>({...p,workCategory:e.target.value}))}><option value="sedentary">Sedentary work</option><option value="moderate">Moderate work</option><option value="heavy">Heavy work</option></select></label></div><CountryField value={profile.countryCode||DEFAULT_COUNTRY_CODE} onChange={countryCode=>setProfile(p=>({...p,countryCode}))}/><label className="field-label">YOUR PRIMARY GOAL</label><div className="goal-options setup-goals">{[['lose','Lose weight',ArrowDownRight],['maintain','Maintain',Scale],['gain','Gain weight',ArrowUpRight]].map(([v,l,I])=><button key={v} className={profile.goal===v?'chosen':''} onClick={()=>setProfile(p=>({...p,goal:v}))}><I size={17}/><b>{l}</b></button>)}</div><button className="primary-btn full-btn" onClick={()=>{setShowSetup(false);setPage('Settings');}}>Continue to AI setup <ChevronRight size={16}/></button><button className="skip-btn" onClick={()=>{setShowSetup(false);}}>I'll configure this later</button><small className="setup-foot">You can change all of these details later in Goals and Settings.</small></div></div>}
     {notice&&<div className="toast"><Check size={16}/>{notice}</div>}
   </div>;
 }
