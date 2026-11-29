@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { validateImageAttachments, MAX_IMAGE_ATTACHMENTS, MAX_IMAGE_BYTES, MAX_TOTAL_IMAGE_BYTES } from '../src/imageValidation.js';
+import { validateImageAttachments, validatePhotoTypes, MAX_IMAGE_ATTACHMENTS, MAX_IMAGE_BYTES, MAX_TOTAL_IMAGE_BYTES } from '../src/imageValidation.js';
 
 const image = (data = 'AAAA', mimeType = 'image/jpeg') => ({ data, mimeType, name: 'ignored-by-worker.jpg' });
 
@@ -44,4 +44,11 @@ test('product image analysis requires exactly one validated image', async () => 
   assert.equal(validateProductImageAttachment([]).ok, false);
   assert.equal(validateProductImageAttachment([image()]).ok, true);
   assert.equal(validateProductImageAttachment([image(), image()]).ok, false);
+});
+
+test('allows mixed food and product photo types within the shared five-photo cap', () => {
+  assert.deepEqual(validatePhotoTypes(['food','barcode','food','barcode','food'], 5), { ok: true });
+  assert.equal(validatePhotoTypes(['food','barcode'], 1).ok, false);
+  assert.equal(validatePhotoTypes(['food','unknown'], 2).ok, false);
+  assert.equal(validatePhotoTypes([], 0).ok, true);
 });
