@@ -1,4 +1,5 @@
 import { createRemoteJWKSet, jwtVerify } from "jose";
+import { validateImageAttachments, validatePhotoTypes } from "./imageValidation.js";
 
 const FIREBASE_JWKS = createRemoteJWKSet(
   new URL("https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com")
@@ -36,8 +37,53 @@ async function authenticate(request, projectId) {
   return { uid: payload.sub, authTime: Number(payload.auth_time) };
 }
 
-function makeMealPrompt(prompt, category) {
-  return `You are a careful nutrition estimation assistant for an Indian user. Analyze this meal: "${prompt.replace(/"/g, '\\"')}". Meal category selected: ${category}. Return ONLY valid JSON with this exact structure: {"meal_name":"short title","items":[{"name":"food and portion","calories":0,"protein":0,"carbs":0,"fat":0,"fiber":0,"sugar":0}],"totals":{"calories":0,"protein":0,"carbs":0,"fat":0,"fiber":0,"sugar":0},"quality":"Good|Moderate|Occasional","assessment":"2-3 concise sentences","assumptions":["portion assumptions"],"needs_clarification":false,"clarifying_question":""}. Use realistic estimates, metric quantities, and account for cooking oil where possible. Values must be numbers. Do not claim exactness. If portion ambiguity materially changes the estimate, set needs_clarification true and ask one concise question; still provide a provisional estimate. Do not give medical diagnoses.`;
+const NUTRIENT_KEYS = [
+  "energy_kcal", "protein_g", "carbohydrate_g", "total_fat_g", "saturated_fat_g",
+  "trans_fat_g", "monounsaturated_fat_g", "polyunsaturated_fat_g", "cholesterol_mg",
+  "fiber_g", "total_sugars_g", "added_sugars_g", "sodium_mg", "potassium_mg",
+  "calcium_mg", "iron_mg", "magnesium_mg", "zinc_mg", "phosphorus_mg", "choline_mg",
+  "selenium_ug", "copper_mg", "manganese_mg", "iodine_ug", "vitamin_a_ug_rae",
+  "vitamin_c_mg", "vitamin_d_ug", "vitamin_e_mg", "vitamin_k_ug", "vitamin_b1_mg",
+  "vitamin_b2_mg", "vitamin_b3_mg", "vitamin_b5_mg", "vitamin_b6_mg", "vitamin_b7_ug",
+  "vitamin_b9_ug_dfe", "vitamin_b12_ug", "water_g", "caffeine_mg", "alcohol_g"
+];
+
+function makeMealPrompt(prompt, category, countryCode) {
+  const country = String(countryCode || "IN").toUpperCase();
+  const nutrientTemplate = Object.fromEntries(NUTRIENT_KEYS.map((key) => [key, null]));
+  const schema = JSON.stringify(nutrientTemplate);
+  return [
+    "You are a careful, globally aware nutrition estimation assistant. The user selected country / food market ISO code " + country + ". Use it only to interpret local food names, common recipes, labels, and market context. Do not assume the user eats a particular cuisine.",
+    "Analyze the meal described and/or shown in the attached photos. Text description: " + JSON.stringify(prompt) + ". Meal category: " + category + ".",
+    "Return ONLY valid JSON with meal_name, items, totals, quality, assessment, assumptions, needs_clarification, and clarifying_question. Each item and totals must contain legacy numeric fields calories, protein, carbs, fat, fiber, sugar plus a nutrients object with exactly these keys: " + schema,
+    "Estimate nutrients for the stated item portion and whole-meal total respectively. Use null when unknown or not responsibly estimable; never invent a value and never use zero to mean unknown. Units are encoded in keys: kcal for energy; g for protein/carbohydrate/fats/fibre/sugars/water; mg for cholesterol, sodium, potassium, calcium, iron, magnesium, zinc, phosphorus, copper, manganese, vitamins C/E/B1/B2/B3/B5/B6 and choline; mg for caffeine; g for alcohol; µg for selenium, iodine, vitamins A/D/K/B7/B9/B12.",
+    "Use metric portions, realistic recipe estimates, and account for cooking oil where possible. Do not claim exactness or clinical precision. If portion ambiguity materially changes the estimate, set needs_clarification true and ask one concise question while still providing a provisional estimate. Do not provide diagnoses."
+  ].join("\n");
+}
+
+function makeProductImagesPrompt(countryCode, captions, context) {
+  const template=Object.fromEntries(NUTRIENT_KEYS.map(key=>[key,null]));
+  return [
+    'You are a careful packaged-food identification and nutrition research assistant. Selected market: '+String(countryCode||'IN').toUpperCase()+'.',
+    'There are '+captions.length+' product photos. Analyse EACH photo independently and return exactly one product object per photo, in the same order. Never merge two different products.',
+    'For each image, read visible barcode digits, product name, brand, package size, ingredients, allergens and nutrition label. Use Google Search grounding to research the exact product using barcode/name/brand and market. Prefer manufacturer and reliable market-specific sources. Do not invent a barcode or claim a source was checked unless returned in grounding metadata.',
+    'Per-photo captions (same order as images): '+JSON.stringify(captions)+'. Shared user context: '+JSON.stringify(String(context||'').slice(0,4000))+'.',
+    'Return ONLY JSON: { products: [...] }. Each product object must contain name, brand, barcode, packageSize, market, manufacturer, ingredients, allergens[], dietaryClaims[], nutritionBasis (per-100g/per-100ml/null), nutrients, servingSize, servingsPerPackage, summary, confidence (high/medium/low/unverified), assumptions[], warnings[], needsClarification, clarifyingQuestion.',
+    'Each nutrients object must contain exactly these keys: '+JSON.stringify(template)+'. Use numbers only when supported by that exact package or a reliable matching source. Unknown values must be null, never zero. If the nutrition basis is unknown, set it to null and all nutrient values to null. Do not infer from similar flavours or other markets.',
+    'Google Search sources must be exact product matches where possible. Mention conflicting sources, country/formulation mismatch, uncertainty and missing label details. The physical package takes precedence.'
+  ].join(String.fromCharCode(10));
+}
+function normalizeProductResearch(parsed, result, countryCode) {
+  const clean=(value,max=1200)=>typeof value==='string'?value.trim().slice(0,max):'';
+  const raw=parsed?.nutrients&&typeof parsed.nutrients==='object'?parsed.nutrients:{};
+  const nutrients=Object.fromEntries(NUTRIENT_KEYS.map(key=>{const value=raw[key];return [key,value!==null&&value!==undefined&&value!==''&&Number.isFinite(Number(value))&&Number(value)>=0?Number(value):null];}));
+  const barcode=String(parsed?.barcode||'').replace(/\D/g,'');
+  return {name:clean(parsed?.name,220),brand:clean(parsed?.brand,180),barcode:[8,12,13,14].includes(barcode.length)?barcode:null,packageSize:clean(parsed?.packageSize,120),market:clean(parsed?.market,80)||countryCode,manufacturer:clean(parsed?.manufacturer,180),ingredients:clean(parsed?.ingredients,4000),
+    allergens:Array.isArray(parsed?.allergens)?parsed.allergens.map(v=>clean(v,100)).filter(Boolean).slice(0,30):[],dietaryClaims:Array.isArray(parsed?.dietaryClaims)?parsed.dietaryClaims.map(v=>clean(v,100)).filter(Boolean).slice(0,30):[],
+    nutritionBasis:['per-100g','per-100ml'].includes(parsed?.nutritionBasis)?parsed.nutritionBasis:null,nutrients,servingSize:clean(parsed?.servingSize,100),servingsPerPackage:Number.isFinite(Number(parsed?.servingsPerPackage))&&Number(parsed.servingsPerPackage)>0?Number(parsed.servingsPerPackage):null,
+    summary:clean(parsed?.summary,1500),confidence:result.sources.length&&['high','medium','low','unverified'].includes(parsed?.confidence)?parsed.confidence:'unverified',assumptions:Array.isArray(parsed?.assumptions)?parsed.assumptions.map(v=>clean(v,500)).filter(Boolean).slice(0,20):[],
+    warnings:[...(Array.isArray(parsed?.warnings)?parsed.warnings.map(v=>clean(v,500)).filter(Boolean).slice(0,20):[]),...(!result.sources.length?['Google Search returned no citeable product sources; treat details as unverified.']:[])],needsClarification:Boolean(parsed?.needsClarification),clarifyingQuestion:clean(parsed?.clarifyingQuestion,500),
+    sources:result.sources.slice(0,12),searchQueries:result.searchQueries,retrievedAt:new Date().toISOString(),provenance:'AI-interpreted image and Google Search results; not independently verified'};
 }
 
 async function getUsage(db, userId, now = Date.now()) {
@@ -344,14 +390,18 @@ async function verifySubscriptionCheckoutSignature(paymentId, subscriptionId, si
   return diff === 0;
 }
 
-async function callGemini(env, model, prompt, test = false) {
+async function callGemini(env, model, prompt, test = false, imageAttachments = [], searchGrounding = false) {
+  const parts = [{ text: prompt }, ...imageAttachments.map((image) => ({
+    inlineData: { mimeType: image.mimeType, data: image.data }
+  }))];
   const response = await fetch(
     `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(env.GEMINI_API_KEY)}`,
     {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
-        contents: [{ parts: [{ text: prompt }] }],
+        contents: [{ parts }],
+        ...(searchGrounding ? { tools: [{ google_search: {} }] } : {}),
         generationConfig: test
           ? { temperature: 0 }
           : { temperature: 0.2, responseMimeType: "application/json" },
@@ -361,15 +411,19 @@ async function callGemini(env, model, prompt, test = false) {
   const data = await response.json().catch(() => ({}));
   if (!response.ok) {
     const message = response.status === 429
-      ? "AI service is busy. Please try again shortly."
+      ? "Gemini API rate limit or quota was reached for this key. Wait briefly, then retry; if it continues, check the key’s Gemini API quota and billing."
       : response.status === 403 || response.status === 401
         ? "AI service configuration error. Please contact support."
         : "Could not analyse this meal right now.";
-    return { error: message, status: response.status };
+    return { error: message, status: response.status, ...(response.status === 429 ? { code: "GEMINI_RATE_LIMIT" } : {}) };
   }
-  const text = data.candidates?.[0]?.content?.parts?.map((part) => part.text || "").join("") || "";
+  const candidate = data.candidates?.[0];
+  const text = candidate?.content?.parts?.map((part) => part.text || "").join("") || "";
   if (!text) return { error: "The AI returned an empty response. Please try again.", status: 502 };
-  return { text };
+  const grounding = candidate?.groundingMetadata || {};
+  const sources = (grounding.groundingChunks || []).map((chunk) => chunk.web).filter((web) => web && typeof web.uri === "string" && /^https:\/\//i.test(web.uri)).map((web) => ({ title: String(web.title || web.uri).slice(0, 240), url: web.uri }));
+  const searchQueries = Array.isArray(grounding.webSearchQueries) ? grounding.webSearchQueries.map((query) => String(query).slice(0, 300)).slice(0, 10) : [];
+  return { text, sources, searchQueries };
 }
 
 export default {
@@ -395,18 +449,18 @@ export default {
       return json({ ok: true, confirmed: true, revokedAfter: Number(stored.revoked_after) });
     }
     if (url.pathname === "/api/razorpay-webhook" && request.method === "POST") return handleRazorpayWebhook(request, env);
-    const allowedPaths = ["/api/meal-analysis", "/api/demo-analysis", "/api/ai-status", "/api/usage", "/api/access", "/api/create-subscription", "/api/verify-subscription", "/api/cancel-subscription", "/api/abandon-subscription", "/api/delete-account-data"];
+    const allowedPaths = ["/api/meal-analysis", "/api/demo-analysis", "/api/ai-status", "/api/usage", "/api/access", "/api/photo-analysis", "/api/create-subscription", "/api/verify-subscription", "/api/cancel-subscription", "/api/abandon-subscription", "/api/delete-account-data"];
     if (request.method !== "POST" || !allowedPaths.includes(url.pathname)) {
       return json({ error: "Not found." }, 404);
     }
 
     const missingConfig = [];
     if (!env.FIREBASE_PROJECT_ID) missingConfig.push("FIREBASE_PROJECT_ID");
-    if (["/api/meal-analysis", "/api/demo-analysis", "/api/ai-status"].includes(url.pathname) && !env.GEMINI_API_KEY) missingConfig.push("GEMINI_API_KEY");
+    if (["/api/meal-analysis", "/api/demo-analysis", "/api/ai-status", "/api/photo-analysis"].includes(url.pathname) && !env.GEMINI_API_KEY) missingConfig.push("GEMINI_API_KEY");
     if (!env.DB) missingConfig.push("DB");
     if (["/api/create-subscription", "/api/verify-subscription", "/api/cancel-subscription", "/api/abandon-subscription"].includes(url.pathname) && !razorpayConfigured(env)) missingConfig.push("RAZORPAY_API_KEY/RAZORPAY_SECRET");
     if (missingConfig.length) {
-      const geminiPath = ["/api/meal-analysis", "/api/demo-analysis", "/api/ai-status"].includes(url.pathname);
+      const geminiPath = ["/api/meal-analysis", "/api/demo-analysis", "/api/ai-status", "/api/photo-analysis"].includes(url.pathname);
       const subscriptionPath = ["/api/create-subscription", "/api/verify-subscription", "/api/cancel-subscription", "/api/abandon-subscription", "/api/delete-account-data"].includes(url.pathname);
       const message = geminiPath ? "Gemini AI is not configured on this Preview deployment." : subscriptionPath ? "Razorpay subscription service is not configured on this Preview deployment." : "Account service is not configured on this Preview deployment.";
       return json({ error: message, missing: missingConfig }, 503);
@@ -526,7 +580,7 @@ export default {
     let body;
     try {
       const raw = await request.text();
-      if (raw.length > 12000) return json({ error: "Request is too large." }, 413);
+      if (raw.length > 9_000_000) return json({ error: "The request is too large. Please use smaller photos." }, 413);
       body = JSON.parse(raw);
     } catch {
       return json({ error: "Invalid request body." }, 400);
@@ -544,8 +598,31 @@ export default {
 
     const prompt = typeof body.prompt === "string" ? body.prompt.trim() : "";
     const category = typeof body.category === "string" ? body.category.slice(0, 30) : "Meal";
-    if (!prompt || prompt.length > 4000) {
-      return json({ error: "Please enter a meal description under 4,000 characters." }, 400);
+    const countryCode = typeof body.countryCode === "string" && /^[A-Za-z]{2}$/.test(body.countryCode)
+      ? body.countryCode.toUpperCase()
+      : "IN";
+    const imageValidation = validateImageAttachments(body.imageAttachments);
+    if (!imageValidation.ok) return json({ error: imageValidation.error }, imageValidation.status);
+    const imageAttachments = imageValidation.images;
+    if (url.pathname === "/api/photo-analysis") {
+      const photoTypeValidation=validatePhotoTypes(body.photoTypes,imageAttachments.length);if(!photoTypeValidation.ok)return json({error:photoTypeValidation.error},400);
+      if (prompt.length > 4000) return json({ error: "Shared meal context must be 4,000 characters or fewer." }, 400);
+      const captions = Array.isArray(body.captions) ? body.captions.map(value => typeof value === "string" ? value.slice(0,1000) : "") : imageAttachments.map(() => "");
+      if (captions.length !== imageAttachments.length) return json({ error: "Photo captions must match the attached photos." }, 400);
+      const foodImages = imageAttachments.filter((_,index)=>body.photoTypes[index]==="food");
+      const productImages = imageAttachments.filter((_,index)=>body.photoTypes[index]==="barcode");
+      if (!foodImages.length && !productImages.length && !prompt) return json({ error: "Add a photo or describe your meal." }, 400);
+      const access = await getAccess(env.DB,userId); const premium=access.status==="trialing"||access.status==="active"; let reservation;
+      if(!premium){try{reservation=await reserveDemo(env.DB,userId);}catch{return json({error:"Demo usage controls are unavailable. Please try again."},503);}if(!reservation.allowed)return json(reservation,reservation.status);}
+      else{try{reservation=await reserveAnalysis(env.DB,userId);}catch{return json({error:"Usage controls are temporarily unavailable. Please try again shortly."},503);}if(!reservation.allowed)return json({error:reservation.error,code:reservation.code,retryAfter:reservation.retryAfter,usage:reservation.usage},reservation.status);}
+      const fail=async(error,status,code)=>{if(premium){try{await refundAnalysis(env.DB,userId);}catch{}return json({error,...(code?{code}:{}),usage:await getUsage(env.DB,userId)},status);}try{await refundDemo(env.DB,userId);}catch{}return json({error,...(code?{code}:{}),demoUsage:await getDemoUsage(env.DB,userId)},status);};
+      let mealText=null; let products=[];
+      if(foodImages.length||(!productImages.length&&prompt)){const foodCaptions=imageAttachments.map((image,index)=>body.photoTypes[index]==="food"?"Food photo "+(index+1)+": "+captions[index]:"").filter(Boolean);const foodPrompt=[prompt,foodCaptions.join("\n")].filter(Boolean).join("\n\n");const foodResult=await callGemini(env,model,makeMealPrompt(foodPrompt,category,countryCode),false,foodImages);if(foodResult.error)return fail(foodResult.error,foodResult.status,foodResult.code);mealText=foodResult.text;}
+      if(productImages.length){const productCaptions=captions.filter((value,index)=>body.photoTypes[index]==="barcode");const productResult=await callGemini(env,model,makeProductImagesPrompt(countryCode,productCaptions,prompt),false,productImages,true);if(productResult.error)return fail(productResult.error,productResult.status,productResult.code);let parsedProducts;try{parsedProducts=JSON.parse(productResult.text.replace(/^\x60\x60\x60json\s*/,"").replace(/\x60\x60\x60$/,""));}catch{return fail("Product research could not be read. Please try again.",502);}if(!Array.isArray(parsedProducts?.products)||parsedProducts.products.length!==productImages.length)return fail("The AI did not return a separate result for every product photo. Please try again.",502);products=parsedProducts.products.map((product,index)=>({...normalizeProductResearch(product,productResult,countryCode),attachmentIndex:imageAttachments.findIndex((image,i)=>body.photoTypes[i]==="barcode"&&image===productImages[index])}));if(products.some(product=>!product.name))return fail("At least one product photo could not be identified. Try clearer photos or analyse the products separately.",422);}
+      return json({ok:true,mealText,products,...(premium?{usage:reservation.usage}:{demoUsage:reservation.usage,access})});
+    }
+    if ((!prompt && imageAttachments.length === 0) || prompt.length > 4000) {
+      return json({ error: "Enter a short meal description or attach at least one photo." }, 400);
     }
 
     if (url.pathname === "/api/demo-analysis") {
@@ -557,7 +634,7 @@ export default {
       try { demoReservation = await reserveDemo(env.DB, userId); }
       catch { return json({ error: "Demo usage controls are unavailable. Please try again." }, 503); }
       if (!demoReservation.allowed) return json(demoReservation, demoReservation.status);
-      const demoResult = await callGemini(env, model, makeMealPrompt(prompt, category));
+      const demoResult = await callGemini(env, model, makeMealPrompt(prompt, category, countryCode), false, imageAttachments);
       if (demoResult.error) {
         try { await refundDemo(env.DB, userId); } catch {}
         return json({ error: demoResult.error, demoUsage: await getDemoUsage(env.DB, userId) }, demoResult.status);
@@ -584,7 +661,7 @@ export default {
       }, reservation.status);
     }
 
-    const result = await callGemini(env, model, makeMealPrompt(prompt, category));
+    const result = await callGemini(env, model, makeMealPrompt(prompt, category, countryCode), false, imageAttachments);
     if (result.error) {
       try {
         await refundAnalysis(env.DB, userId);
