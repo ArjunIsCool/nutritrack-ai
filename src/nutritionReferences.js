@@ -23,6 +23,23 @@ const ICMR_INDIA_ADULT = {
 
 export function getNutritionReference(nutrientKey, profile = {}) {
   const age = Number(profile.age);
+  if (nutrientKey === "added_sugars_g" && Number.isFinite(age) && age >= 18) {
+    const sex = String(profile.sex || "").toLowerCase();
+    const weight = Number(profile.weight), height = Number(profile.height);
+    const activity = { sedentary: 1.2, light: 1.375, moderate: 1.55, high: 1.725 }[profile.activity] || 1.2;
+    const pace = Number(profile.pace) || 0;
+    const goal = String(profile.goal || "maintain");
+    const bmr = 10 * weight + 6.25 * height - 5 * age + (sex === "female" ? -161 : 5);
+    const energy = Number.isFinite(bmr) && Number.isFinite(weight) && Number.isFinite(height)
+      ? Math.max(1500, bmr * activity + (goal === "lose" ? -pace * 7700 / 7 : goal === "gain" ? pace * 7700 / 7 : 0))
+      : 2000;
+    return {
+      value: Math.round(energy * 0.10 / 4), unit: "g/day", kind: "upper-limit-proxy",
+      label: "WHO free-sugars guidance: less than 10% of energy; added sugars are only a partial proxy",
+      source: "World Health Organization",
+      sourceUrl: "https://www.who.int/news-room/fact-sheets/detail/healthy-diet",
+    };
+  }
   if (nutrientKey === "sodium_mg" && Number.isFinite(age) && age >= 18) {
     return {
       value: 2000, unit: "mg/day", kind: "upper-limit",
