@@ -2,10 +2,22 @@ const ICMR_INDIA_ADULT = {
   male: {
     fiber_g: { sedentary: 30, moderate: 40, heavy: 50 },
     iron_mg: 19, vitamin_b12_ug: 2.2, vitamin_c_mg: 80,
+    calcium_mg: 1000, magnesium_mg: 440, zinc_mg: 17, iodine_ug: 140,
+    vitamin_b1_mg: { sedentary: 1.4, moderate: 1.8, heavy: 2.3 },
+    vitamin_b2_mg: { sedentary: 2.0, moderate: 2.5, heavy: 3.2 },
+    vitamin_b3_mg: { sedentary: 14, moderate: 18, heavy: 23 },
+    vitamin_b6_mg: { sedentary: 1.9, moderate: 2.4, heavy: 3.1 },
+    vitamin_b9_ug_dfe: 300, vitamin_a_ug_rae: 1000, vitamin_d_ug: 15,
   },
   female: {
     fiber_g: { sedentary: 25, moderate: 30, heavy: 40 },
     iron_mg: 29, vitamin_b12_ug: 2.2, vitamin_c_mg: 65,
+    calcium_mg: 1000, magnesium_mg: 370, zinc_mg: 13.2, iodine_ug: 140,
+    vitamin_b1_mg: { sedentary: 1.4, moderate: 1.7, heavy: 2.2 },
+    vitamin_b2_mg: { sedentary: 1.9, moderate: 2.4, heavy: 3.1 },
+    vitamin_b3_mg: { sedentary: 11, moderate: 14, heavy: 18 },
+    vitamin_b6_mg: { sedentary: 1.9, moderate: 1.9, heavy: 2.4 },
+    vitamin_b9_ug_dfe: 220, vitamin_a_ug_rae: 840, vitamin_d_ug: 15,
   },
 };
 
@@ -42,9 +54,16 @@ export function getNutritionReference(nutrientKey, profile = {}) {
   if (country !== "IN" || !Number.isFinite(age) || age < 18 || age > 60 || !ICMR_INDIA_ADULT[sex]) return null;
   const activity = ["sedentary", "moderate", "heavy"].includes(profile.workCategory) ? profile.workCategory : "sedentary";
   const values = ICMR_INDIA_ADULT[sex];
-  const value = nutrientKey === "fiber_g" ? values.fiber_g[activity] : values[nutrientKey];
+  const rawValue = values[nutrientKey];
+  const value = rawValue && typeof rawValue === "object" ? rawValue[activity] : rawValue;
   if (!Number.isFinite(value)) return null;
-  const units = { fiber_g: "g/day", iron_mg: "mg/day", vitamin_b12_ug: "µg/day", vitamin_c_mg: "mg/day" };
+  const units = {
+    fiber_g: "g/day", iron_mg: "mg/day", vitamin_b12_ug: "µg/day", vitamin_c_mg: "mg/day",
+    calcium_mg: "mg/day", magnesium_mg: "mg/day", zinc_mg: "mg/day", iodine_ug: "µg/day",
+    vitamin_b1_mg: "mg/day", vitamin_b2_mg: "mg/day", vitamin_b3_mg: "mg/day",
+    vitamin_b6_mg: "mg/day", vitamin_b9_ug_dfe: "µg/day", vitamin_a_ug_rae: "µg RAE/day",
+    vitamin_d_ug: "µg/day",
+  };
   return {
     value, unit: units[nutrientKey], kind: "rda-ai",
     label: "ICMR–NIN 2020 adult reference (" + activity + " work category)",
