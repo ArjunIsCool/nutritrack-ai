@@ -95,3 +95,40 @@
 .product-review-item{display:grid;gap:5px;padding:9px 0;border-top:1px solid var(--line,#343b30)}
 .product-review-item b{font-size:11px}
 .product-review-item small,.product-review-item a{font-size:9px;line-height:1.5;overflow-wrap:anywhere;color:var(--muted,#aab19f)}
+
+
+/* Unified attachment cards and nutrient detail views */
+.photo-type-picker{margin:14px 0;padding:13px;background:#20271d;border:1px solid #3b4932;border-radius:10px}
+.photo-type-picker>b{display:block;font-size:11px;color:#dce8d2;margin-bottom:5px}
+.photo-type-picker>small{display:block;font-size:9px;line-height:1.5;color:#9da995}
+.photo-type-card-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,230px));align-items:stretch;gap:10px;margin-top:10px}
+.photo-type-card{width:100%;min-width:0;min-height:0;display:flex;flex-direction:column;gap:8px;padding:9px;border:1px solid #343c30;border-radius:10px;background:#171d14}
+.photo-type-card.active{border-color:#a6cf76;box-shadow:0 0 0 1px #a6cf76}
+.photo-type-card-top{display:flex;align-items:flex-start;gap:4px;min-width:0}
+.photo-type-card-select{display:grid;grid-template-rows:120px auto auto;gap:6px;flex:1;min-width:0;padding:0;border:0;background:none;color:inherit;text-align:left;cursor:pointer}
+.photo-type-card-select img{display:block;width:100%;height:120px;aspect-ratio:16/10;object-fit:contain;background:#0c100b;border-radius:7px}
+.photo-type-card-select span{display:block;max-width:100%;font-size:10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.photo-type-card-select small{font-size:9px;color:#a9b49d}
+.photo-remove-btn{flex:0 0 auto;padding:4px}
+.photo-type-card-options{display:flex;gap:6px;margin:0}
+.photo-type-card-options button{flex:1;min-width:0;padding:8px 5px;border:1px solid #3b4932;border-radius:7px;background:transparent;color:#aeb8a3;font-size:9px;font-weight:700;cursor:pointer}
+.photo-type-card-options button.selected{border-color:#a6cf76;background:rgba(166,207,118,.14);color:#c5e69e}
+.photo-type-card .photo-caption{width:100%;min-height:52px;margin:0;resize:vertical;background:#11160f;border:1px solid #394331;border-radius:7px;color:#e7ebdf;padding:8px;font-size:9px;line-height:1.45}
+.draft-nutrition-action{display:flex;justify-content:flex-end;margin:8px 0 12px}
+.nutrition-modal{width:min(820px,100%);max-height:min(84vh,850px);overflow:auto;padding:22px;background:#191e16;border:1px solid #394331;border-radius:16px;box-shadow:0 25px 100px #0009}
+.nutrition-modal .section-head{position:sticky;top:-22px;padding:8px 0 12px;background:#191e16;z-index:1}
+.nutrition-modal .section-head h3{font:700 16px Manrope;margin:0}
+.nutrition-modal .section-head p{font-size:10px;color:var(--muted);margin:5px 0 0}
+.nutrition-modal-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.daily-nutrient-card{margin:15px 0}
+.daily-nutrient-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;margin-top:12px}
+.daily-nutrient-item{display:grid;align-content:start;gap:7px;min-width:0;padding:11px;background:#20251e;border:1px solid #30372c;border-radius:9px}
+.daily-nutrient-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:7px}
+.daily-nutrient-heading b{font-size:10px}
+.daily-nutrient-heading span{font-size:9px;color:#d8e3cf;text-align:right;white-space:nowrap}
+.daily-nutrient-item .progress-track{height:5px}
+.daily-nutrient-item .progress-track i{display:block;height:100%;border-radius:9px;background:var(--green)}
+.daily-nutrient-item small{font-size:8px;line-height:1.45;color:#929d88}
+@media(max-width:900px){.daily-nutrient-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.nutrition-modal-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:600px){.photo-type-card-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.photo-type-card-select{grid-template-rows:100px auto auto}.photo-type-card-select img{height:100px}.daily-nutrient-grid,.nutrition-modal-grid{grid-template-columns:1fr 1fr}.nutrition-modal{padding:16px}}
+@media(max-width:380px){.photo-type-card-grid,.daily-nutrient-grid,.nutrition-modal-grid{grid-template-columns:1fr}}
