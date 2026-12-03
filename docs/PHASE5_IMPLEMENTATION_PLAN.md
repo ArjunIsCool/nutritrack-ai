@@ -25,6 +25,8 @@ Phase 4 PR #7 and the earlier feature PRs are intentionally being retained as br
 
 ### 5.0 Release safety and environment integrity — first priority
 
+**Preview D1 setup:** The Preview binding is configured in `wrangler.jsonc`, and `wrangler.preview-migrations.jsonc` points the migration CLI at that same Preview database. Before deploying Preview, list pending migrations with the Preview migration config, review them, then apply them with that same config. This avoids accidentally applying migrations to the top-level Production database. Cloudflare documents this separate migration-config pattern for isolated Preview databases. <https://developers.cloudflare.com/workers/previews/resources/>
+
 - Provision a dedicated Cloudflare D1 database for Preview; Preview and Production must never share usage, entitlement, demo, payment, or session-revocation records.
 - Update Wrangler configuration only after the dedicated Preview database ID is supplied and verified. Confirm migrations are applied independently to Preview and Production.
 - Verify Firebase/Firestore Preview and Production project separation, Worker secrets, Razorpay Test Mode credentials, webhook configuration, and session-revocation secrets. No Live payment credentials in Preview.
@@ -91,7 +93,8 @@ Phase 4 PR #7 and the earlier feature PRs are intentionally being retained as br
 
 ## Current known blockers and observations
 
-- Wrangler Preview now has its own D1 binding: `nutritrack-ai-preview` (`8fbb378c-c5e6-4959-949d-ed7518b960bb`). The default top-level D1 binding remains `nutritrack-ai-usage` (`74007f8b-3706-4bb8-993e-677db7956ff9`) for Production. Preview migrations still need to be applied to the new database and the deployed Preview binding verified.
+- Wrangler Preview now has its own D1 binding: `nutritrack-ai-preview` (`8fbb378c-c5e6-4959-949d-ed7518b960bb`). The default top-level D1 binding remains `nutritrack-ai-usage` (`74007f8b-3706-4bb8-993e-677db7956ff9`) for Production. `wrangler.preview-migrations.jsonc` separately targets the Preview database for safe migration operations. Preview migrations still need to be applied and the deployed Preview binding verified.
+- To apply Preview migrations from the Phase 5 branch, run: `npx wrangler d1 migrations list PREVIEW_DB --remote --config wrangler.preview-migrations.jsonc`, inspect the pending migrations, then run `npx wrangler d1 migrations apply PREVIEW_DB --remote --config wrangler.preview-migrations.jsonc` and confirm. Do not use the default `wrangler.jsonc` for this migration command, because its top-level D1 binding is Production.
 - The Phase 4 PR chain is intentionally draft/open as staged rollback checkpoints. Do not treat its open state as a release blocker; preserve the user's plan to create one final Production PR later.
 - The latest recorded GitHub Actions runs for Phase 4 commit `2223d8a` completed successfully. Signed-in Preview verification, actual two-device acceptance, and live deployment-to-commit confirmation remain separate tasks.
 - The repository README on the Phase 4 branch describes the newer Firebase/Worker/D1 architecture; do not replace it with the older README content from `main`.
