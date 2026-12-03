@@ -145,3 +145,26 @@
 .dashboard-weight-entry .primary-btn{white-space:nowrap;display:flex;align-items:center;gap:6px}
 .weight-chart-wrap{height:190px;width:100%;margin-top:8px}
 @media(max-width:600px){.weight-checkin-row{align-items:stretch;flex-direction:column}.dashboard-weight-entry input{flex:1;width:100%}.weight-chart-wrap{height:165px}.weight-progress-card{padding:15px}}
+
+
+/* Shared analytics date-range controls */
+.analytics-range-controls{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:14px;padding:14px 0 18px;margin-bottom:8px;border-bottom:1px solid #2b3028}
+.range-preset-row,.range-date-inputs{display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end}
+.analytics-range-controls label,.history-filter-row label,.meal-edit-fields label{display:grid;gap:6px;min-width:145px}
+.analytics-range-controls select,.analytics-range-controls input,.history-filter-row select,.history-filter-row input,.logger-date-row input,.meal-edit-fields input,.meal-edit-fields select{background:#11160f;border:1px solid #394331;border-radius:8px;color:#f4f5ef;padding:10px 11px;font:inherit;font-size:12px;min-height:38px}
+.analytics-range-controls>small{color:var(--muted);font-size:10px;flex-basis:100%}
+.logger-date-row{display:grid;grid-template-columns:minmax(120px,auto) minmax(160px,220px);align-items:center;gap:8px 14px;padding:12px;margin:0 0 16px;border:1px solid #343c30;border-radius:10px;background:#1b2119}
+.logger-date-row .field-label{margin:0}
+.logger-date-row small{grid-column:1/-1;color:var(--muted);font-size:10px}
+.history-filter-row{display:flex;flex-wrap:wrap;align-items:flex-end;gap:12px;padding:14px 0;border-bottom:1px solid #2b3028;margin-bottom:10px}
+.history-day{padding:12px 0 16px;border-bottom:1px solid #30362d}
+.history-day:last-child{border-bottom:0}
+.history-day-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:5px 2px 12px}
+.history-day-heading h3{margin:0;font-size:15px}
+.history-day-heading small{display:block;color:var(--muted);font-size:10px;margin-top:4px}
+.history-day-heading>div:last-child{text-align:right}
+.detail-action-row{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.meal-edit-card{margin-bottom:16px;padding:18px}
+.meal-edit-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:14px 0}
+.meal-edit-fields label{min-width:0}
+@media(max-width:620px){.analytics-range-controls{align-items:stretch}.range-preset-row,.range-date-inputs{width:100%}.range-preset-row label,.range-date-inputs label{flex:1;min-width:130px}.logger-date-row{grid-template-columns:1fr}.logger-date-row small{grid-column:auto}.meal-edit-fields{grid-template-columns:1fr}.history-day-heading{align-items:flex-start}}
