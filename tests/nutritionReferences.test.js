@@ -26,5 +26,31 @@ test('National Academies references are available for supported US and Canada ad
 test('does not invent jurisdictional targets for unsupported countries or ages', () => {
   assert.equal(getNutritionReference('iron_mg', { age: 25, sex: 'male', countryCode: 'GB' }), null);
   assert.equal(getNutritionReference('iron_mg', { age: 70, sex: 'male', countryCode: 'IN' }), null);
-  assert.equal(getNutritionReference('added_sugars_g', { age: 25, sex: 'male', countryCode: 'IN' }), null);
+  assert.equal(getNutritionReference('added_sugars_g', { age: 25, sex: 'male', countryCode: 'IN' }).kind, 'upper-limit-proxy');
+});
+
+test('ICMR India adult references include major vitamins and minerals', () => {
+  const profile = { age: 25, sex: 'male', countryCode: 'IN', workCategory: 'moderate' };
+  assert.equal(getNutritionReference('calcium_mg', profile).value, 1000);
+  assert.equal(getNutritionReference('magnesium_mg', profile).value, 440);
+  assert.equal(getNutritionReference('zinc_mg', profile).value, 17);
+  assert.equal(getNutritionReference('iodine_ug', profile).value, 140);
+  assert.equal(getNutritionReference('vitamin_b1_mg', profile).value, 1.8);
+  assert.equal(getNutritionReference('vitamin_b2_mg', profile).value, 2.5);
+  assert.equal(getNutritionReference('vitamin_b3_mg', profile).value, 18);
+  assert.equal(getNutritionReference('vitamin_b6_mg', profile).value, 2.4);
+  assert.equal(getNutritionReference('vitamin_b9_ug_dfe', profile).value, 300);
+  assert.equal(getNutritionReference('vitamin_a_ug_rae', profile).value, 1000);
+  assert.equal(getNutritionReference('vitamin_d_ug', profile).value, 15);
+});
+
+test('added sugar tracker clearly labels WHO free-sugar guidance as a proxy', () => {
+  const result = getNutritionReference('added_sugars_g', {
+    age: 25, sex: 'male', countryCode: 'IN', weight: 70, height: 175,
+    activity: 'moderate', goal: 'lose', pace: 0.25,
+  });
+  assert.equal(result.kind, 'upper-limit-proxy');
+  assert.match(result.label, /partial proxy/i);
+  assert.match(result.sourceUrl, /who.int/);
+  assert.ok(result.value > 0);
 });
