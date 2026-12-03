@@ -71,7 +71,7 @@ Phase 4 PR #7 and the earlier feature PRs are intentionally being retained as br
 
 ## Delivery sequence
 
-1. [ ] Complete 5.0 environment and release-safety audit; obtain a separate Preview D1 database ID before changing Wrangler bindings.
+1. [x] Obtain a dedicated Preview D1 database ID and add matching Preview and migration bindings; apply and verify migrations, then complete remaining environment and release-safety checks.
 2. [ ] Complete signed-in Preview acceptance testing for account, sync, deletion, session, quota, and billing flows.
 3. [ ] Audit and improve meal logging/review UX, with regression tests.
 4. [ ] Design and implement coverage-aware, non-diagnostic nutrition insights.
@@ -98,3 +98,8 @@ Phase 4 PR #7 and the earlier feature PRs are intentionally being retained as br
 - The Phase 4 PR chain is intentionally draft/open as staged rollback checkpoints. Do not treat its open state as a release blocker; preserve the user's plan to create one final Production PR later.
 - The latest recorded GitHub Actions runs for Phase 4 commit `2223d8a` completed successfully. Signed-in Preview verification, actual two-device acceptance, and live deployment-to-commit confirmation remain separate tasks.
 - The repository README on the Phase 4 branch describes the newer Firebase/Worker/D1 architecture; do not replace it with the older README content from `main`.
+
+
+## Preview environment setup reference
+
+See `docs/PREVIEW_ENVIRONMENT_SETUP.md` for the exact D1 migration commands, Preview-only Worker secrets, Firebase isolation requirements, Razorpay Test Mode webhook setup, and smoke-test sequence. D1 isolation is configured in source; the remote migrations and external Firebase/Cloudflare/Razorpay setup still require operator execution.
