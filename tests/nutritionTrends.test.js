@@ -37,3 +37,10 @@ test('weekly buckets start on Monday and monthly buckets use calendar months', (
   const monthly = aggregateNutrientTrend(meals, 'fiber_g', 'monthly');
   assert.deepEqual(monthly.map(item => item.period), ['2026-11', '2026-12']);
 });
+
+test('trend labels use readable dates for daily, weekly, and monthly periods', () => {
+  const meals = [{ date: '2026-11-20', nutrition: { nutrients: { sodium_mg: { value: 10 } } } }];
+  assert.equal(aggregateNutrientTrend(meals, 'sodium_mg', 'daily')[0].label, '20 Nov 2026');
+  assert.equal(aggregateNutrientTrend(meals, 'sodium_mg', 'weekly')[0].label, 'Week of 16 Nov 2026');
+  assert.equal(aggregateNutrientTrend(meals, 'sodium_mg', 'monthly')[0].label, 'Nov 2026');
+});
