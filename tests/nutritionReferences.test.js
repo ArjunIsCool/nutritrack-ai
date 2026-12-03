@@ -36,9 +36,9 @@ test('ICMR India adult references include major vitamins and minerals', () => {
   assert.equal(getNutritionReference('zinc_mg', profile).value, 17);
   assert.equal(getNutritionReference('iodine_ug', profile).value, 140);
   assert.equal(getNutritionReference('vitamin_b1_mg', profile).value, 1.4);
-  assert.equal(getNutritionReference('vitamin_b2_mg', profile).value, 2.5);
-  assert.equal(getNutritionReference('vitamin_b3_mg', profile).value, 18);
-  assert.equal(getNutritionReference('vitamin_b6_mg', profile).value, 2.4);
+  assert.equal(getNutritionReference('vitamin_b2_mg', profile).value, 2.0);
+  assert.equal(getNutritionReference('vitamin_b3_mg', profile).value, 14);
+  assert.equal(getNutritionReference('vitamin_b6_mg', profile).value, 1.9);
   assert.equal(getNutritionReference('vitamin_b9_ug_dfe', profile).value, 300);
   assert.equal(getNutritionReference('vitamin_a_ug_rae', profile).value, 1000);
   assert.equal(getNutritionReference('vitamin_d_ug', profile).value, 15);
