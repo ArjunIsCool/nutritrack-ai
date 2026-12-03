@@ -9,8 +9,8 @@ test('WHO adult sodium upper limit is available regardless of country', () => {
   assert.match(result.sourceUrl, /who.int/);
 });
 
-test('ICMR India adult references depend on sex and activity category', () => {
-  const male = getNutritionReference('fiber_g', { age: 25, sex: 'male', countryCode: 'IN', workCategory: 'moderate' });
+test('ICMR India adult references depend on sex and the single activity setting', () => {
+  const male = getNutritionReference('fiber_g', { age: 25, sex: 'male', countryCode: 'IN', activity: 'moderate' });
   const female = getNutritionReference('iron_mg', { age: 25, sex: 'female', countryCode: 'IN' });
   assert.equal(male.value, 40);
   assert.equal(female.value, 29);
@@ -30,7 +30,7 @@ test('does not invent jurisdictional targets for unsupported countries or ages',
 });
 
 test('ICMR India adult references include major vitamins and minerals', () => {
-  const profile = { age: 25, sex: 'male', countryCode: 'IN', workCategory: 'moderate' };
+  const profile = { age: 25, sex: 'male', countryCode: 'IN', activity: 'moderate' };
   assert.equal(getNutritionReference('calcium_mg', profile).value, 1000);
   assert.equal(getNutritionReference('magnesium_mg', profile).value, 440);
   assert.equal(getNutritionReference('zinc_mg', profile).value, 17);
@@ -53,4 +53,11 @@ test('added sugar tracker clearly labels WHO free-sugar guidance as a proxy', ()
   assert.match(result.label, /partial proxy/i);
   assert.match(result.sourceUrl, /who.int/);
   assert.ok(result.value > 0);
+});
+
+test('single activity setting maps to fibre reference categories', () => {
+  assert.equal(getNutritionReference('fiber_g', { age: 25, sex: 'male', countryCode: 'IN', activity: 'sedentary' }).value, 30);
+  assert.equal(getNutritionReference('fiber_g', { age: 25, sex: 'male', countryCode: 'IN', activity: 'light' }).value, 30);
+  assert.equal(getNutritionReference('fiber_g', { age: 25, sex: 'male', countryCode: 'IN', activity: 'moderate' }).value, 40);
+  assert.equal(getNutritionReference('fiber_g', { age: 25, sex: 'male', countryCode: 'IN', activity: 'high' }).value, 50);
 });
