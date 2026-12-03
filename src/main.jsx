@@ -13,6 +13,24 @@ import { getNutritionReference } from './nutritionReferences';
 import './style.css';
 
 const today = () => new Date().toISOString().slice(0,10);
+
+const formatLongDate = date => date ? new Date(date+'T00:00:00').toLocaleDateString('en-GB',{day:'2-digit',month:'short',year:'numeric'}) : '';
+const shiftDate = (date,days) => { const value=new Date(date+'T00:00:00'); value.setDate(value.getDate()+days); return value.toISOString().slice(0,10); };
+const buildCalorieTrend = (meals,start,end,period) => {
+  const groups=new Map();
+  const startDate=new Date(start+'T00:00:00');
+  const endDate=new Date(end+'T00:00:00');
+  for(let cursor=new Date(startDate);cursor<=endDate;cursor.setDate(cursor.getDate()+1)){
+    const date=cursor.toISOString().slice(0,10);
+    let key=date,label=formatLongDate(date);
+    if(period==='weekly'){const week=new Date(date+'T00:00:00');week.setDate(week.getDate()-((week.getDay()+6)%7));key=week.toISOString().slice(0,10);label='Week of '+formatLongDate(key);}
+    if(period==='monthly'){key=date.slice(0,7);const [year,month]=key.split('-').map(Number);label=new Date(year,month-1,1).toLocaleDateString('en-GB',{month:'short',year:'numeric'});}
+    if(!groups.has(key))groups.set(key,{period:key,label,calories:0,mealCount:0});
+  }
+  for(const meal of meals){const date=meal?.date;if(!date||date<start||date>end)continue;let key=date;if(period==='weekly'){const week=new Date(date+'T00:00:00');week.setDate(week.getDate()-((week.getDay()+6)%7));key=week.toISOString().slice(0,10);}if(period==='monthly')key=date.slice(0,7);const group=groups.get(key);if(group){group.calories+=Number(meal.calories)||0;group.mealCount++;}}
+  return [...groups.values()].sort((a,b)=>a.period.localeCompare(b.period));
+};
+
 const seedProfile = { age: 21, sex: 'male', height: 175, weight: 70, targetWeight: 65, activity: 'moderate', goal: 'lose', pace: 0.25, countryCode: DEFAULT_COUNTRY_CODE };
 const seedMeals = [];
 const read = (key, fallback) => { try { const value = localStorage.getItem(key); return value ? JSON.parse(value) : fallback; } catch { return fallback; } };
@@ -92,7 +110,19 @@ function App(){
   const [selectedPhotoId,setSelectedPhotoId] = useState(null);
   const [showDraftNutrition,setShowDraftNutrition] = useState(false);
     const [trendNutrient,setTrendNutrient] = useState('sodium_mg');
-  const [trendPeriod,setTrendPeriod] = useState('daily');
+  const [analyticsPeriod,setAnalyticsPeriod] = useState('daily');
+  const [analyticsRange,setAnalyticsRange] = useState('30d');
+  const [analyticsStart,setAnalyticsStart] = useState(shiftDate(today(),-29));
+  const [analyticsEnd,setAnalyticsEnd] = useState(today());
+  const [historyRange,setHistoryRange] = useState('all');
+  const [historyStart,setHistoryStart] = useState('');
+  const [historyEnd,setHistoryEnd] = useState(today());
+  const [logDate,setLogDate] = useState(today());
+  const [editingMealId,setEditingMealId] = useState(null);
+  const [editMealDate,setEditMealDate] = useState(today());
+  const [editMealTime,setEditMealTime] = useState('12:00');
+  const [editMealCategory,setEditMealCategory] = useState('Meal');
+  const [editMealName,setEditMealName] = useState('');
   const attachmentUrlsRef = useRef(new Set());
   const [selectedMealId,setSelectedMealId] = useState(null);
   const [showSetup,setShowSetup] = useState(false);
@@ -122,16 +152,24 @@ function App(){
   const latestWeight = [...weights].filter(item=>Number.isFinite(Number(item.weight))&&typeof item.date==='string').sort((a,b)=>b.date.localeCompare(a.date))[0] || null;
   const weightChartData = [...weights].filter(item=>Number.isFinite(Number(item.weight))&&typeof item.date==='string').sort((a,b)=>a.date.localeCompare(b.date)).map(item=>({date:item.date,label:new Date(item.date+'T00:00:00').toLocaleDateString('en-IN',{day:'numeric',month:'short'}),weight:Number(item.weight)}));
   const displayedWeight = latestWeight?.weight ?? profile.weight;
+  const analyticsEndDate = analyticsRange==='custom' ? (analyticsEnd||today()) : today();
+  const analyticsStartDate = analyticsRange==='all' ? (meals.map(m=>m.date).filter(Boolean).sort()[0]||today()) : analyticsRange==='custom' ? (analyticsStart||shiftDate(analyticsEndDate,-29)) : shiftDate(analyticsEndDate,({ '7d':-6,'30d':-29,'90d':-89,'1y':-364 })[analyticsRange]??-29);
+  const analyticsMeals = meals.filter(meal=>meal.date>=analyticsStartDate&&meal.date<=analyticsEndDate);
+  const chartData = useMemo(()=>buildCalorieTrend(analyticsMeals,analyticsStartDate,analyticsEndDate,analyticsPeriod),[analyticsMeals,analyticsStartDate,analyticsEndDate,analyticsPeriod]);
+  const historyEndDate = historyRange==='custom' ? (historyEnd||today()) : today();
+  const historyStartDate = historyRange==='all' ? '' : historyRange==='custom' ? historyStart : shiftDate(historyEndDate,({ '7d':-6,'30d':-29,'90d':-89 })[historyRange]??-29);
+  const filteredHistoryMeals = meals.filter(meal=>(!historyStartDate||meal.date>=historyStartDate)&&meal.date<=historyEndDate);
+  const historyGroups = Object.entries(filteredHistoryMeals.reduce((groups,meal)=>{(groups[meal.date] ||= []).push(meal);return groups;},{})).sort(([a],[b])=>b.localeCompare(a));
   const todayMeals = meals.filter(m=>m.date===today());
   const selectedMeal = meals.find(meal => String(meal.id) === String(selectedMealId)) || null;
   const selectedMealProducts = Array.isArray(selectedMeal?.analysisSnapshot?.products)
     ? selectedMeal.analysisSnapshot.products.filter(product => product && typeof product === 'object')
     : selectedMeal?.analysisSnapshot?.product && typeof selectedMeal.analysisSnapshot.product === 'object'
       ? [selectedMeal.analysisSnapshot.product] : [];
-  const nutrientTrend = useMemo(() => aggregateNutrientTrend(meals, trendNutrient, trendPeriod), [meals, trendNutrient, trendPeriod]);
+  const nutrientTrend = useMemo(() => aggregateNutrientTrend(analyticsMeals, trendNutrient, analyticsPeriod), [analyticsMeals, trendNutrient, analyticsPeriod]);
   const latestTrend = nutrientTrend[nutrientTrend.length - 1] || null;
   const trendReference = useMemo(() => getNutritionReference(trendNutrient, profile), [trendNutrient, profile]);
-  const trendMeta = { sodium_mg: ['Sodium', 'mg'], added_sugars_g: ['Added sugars', 'g'], fiber_g: ['Fibre', 'g'], iron_mg: ['Iron', 'mg'], vitamin_b12_ug: ['Vitamin B12', 'µg'], vitamin_c_mg: ['Vitamin C', 'mg'] }[trendNutrient] || ['Nutrient', ''];
+  const trendMeta = NUTRIENTS.find(([key])=>key===trendNutrient)?.slice(1,3) || ['Nutrient',''];
   const totals = todayMeals.reduce((a,m)=>({calories:a.calories+(+m.calories||0),protein:a.protein+(+m.protein||0),carbs:a.carbs+(+m.carbs||0),fat:a.fat+(+m.fat||0),fiber:a.fiber+(+m.fiber||0)}),{calories:0,protein:0,carbs:0,fat:0,fiber:0});
   const dailyNutrientRows = useMemo(() => NUTRIENTS
     .filter(([key, , , group]) => !['energy', 'macros'].includes(group))
@@ -616,7 +654,6 @@ function App(){
     finally{setBusy(false);}
   };
   const nav=[['Dashboard',Home],['AI Food Logger',MessageSquareText],['Meal History',History],['Analytics',BarChart3],['Goals',Target],['Billing',Wallet],['Settings',Settings]];
-  const chartData=Array.from({length:7},(_,i)=>{const d=new Date();d.setDate(d.getDate()-(6-i));const key=d.toISOString().slice(0,10);return {day:d.toLocaleDateString('en',{weekday:'short'}),calories:meals.filter(m=>m.date===key).reduce((s,m)=>s+(+m.calories||0),0)};});
   const displayMeals=showAll?meals:meals.slice(0,5);
   if (authLoading) return <div className="auth-gate"><div className="auth-gate-card"><div className="brand-mark"><Apple size={23}/></div><h1>NutriTrack <span>AI</span></h1><p>Checking your account…</p><LoaderCircle className="spin" size={22}/></div></div>;
   if (authUser && !cloudReady && !accountDeleteError) return <div className="auth-gate"><div className="auth-gate-card"><div className="brand-mark"><Apple size={23}/></div><h1>NutriTrack <span>AI</span></h1>{syncStatus === 'error' ? <><p>We couldn't load your account data. Your account has not been switched to local storage.</p><div className="error-box">{authError || 'Cloud data could not be loaded.'}</div><button className="secondary-btn" onClick={()=>window.location.reload()}>Retry</button></> : <><p>Loading your secure account data…</p><LoaderCircle className="spin" size={22}/></>}</div></div>;
