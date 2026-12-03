@@ -19,8 +19,9 @@
     "d1_databases": [
       {
         "binding": "DB",
-        "database_name": "nutritrack-ai-usage",
-        "database_id": "74007f8b-3706-4bb8-993e-677db7956ff9"
+        "database_name": "nutritrack-ai-preview",
+        "database_id": "8fbb378c-c5e6-4959-949d-ed7518b960bb",
+        "migrations_dir": "migrations"
       }
     ],
     "observability": {
