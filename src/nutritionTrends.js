@@ -40,6 +40,10 @@ export function aggregateNutrientTrend(meals, nutrientKey, period = "daily") {
     observedTotal: group.knownMeals ? group.observedTotal : null,
     coverage: group.mealCount ? group.knownMeals / group.mealCount : 0,
     averagePerKnownMeal: group.knownMeals ? group.observedTotal / group.knownMeals : null,
-    label: period === "monthly" ? group.period : period === "weekly" ? "Week of " + group.period : group.period,
+    label: period === "monthly"
+      ? new Date(Number(group.period.slice(0,4)), Number(group.period.slice(5,7))-1, 1).toLocaleDateString("en-GB", { month: "short", year: "numeric" })
+      : period === "weekly"
+        ? "Week of " + new Date(group.period + "T00:00:00").toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" })
+        : new Date(group.period + "T00:00:00").toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" }),
   }));
 }
