@@ -12,22 +12,23 @@ import { aggregateNutrientTrend } from './nutritionTrends';
 import { getNutritionReference } from './nutritionReferences';
 import './style.css';
 
-const today = () => new Date().toISOString().slice(0,10);
+const dateKey = date => [date.getFullYear(),String(date.getMonth()+1).padStart(2,'0'),String(date.getDate()).padStart(2,'0')].join('-');
+const today = () => dateKey(new Date());
 
 const formatLongDate = date => date ? new Date(date+'T00:00:00').toLocaleDateString('en-GB',{day:'2-digit',month:'short',year:'numeric'}) : '';
-const shiftDate = (date,days) => { const value=new Date(date+'T00:00:00'); value.setDate(value.getDate()+days); return value.toISOString().slice(0,10); };
+const shiftDate = (date,days) => { const value=new Date(date+'T00:00:00'); value.setDate(value.getDate()+days); return dateKey(value); };
 const buildCalorieTrend = (meals,start,end,period) => {
   const groups=new Map();
   const startDate=new Date(start+'T00:00:00');
   const endDate=new Date(end+'T00:00:00');
   for(let cursor=new Date(startDate);cursor<=endDate;cursor.setDate(cursor.getDate()+1)){
-    const date=cursor.toISOString().slice(0,10);
+    const date=dateKey(cursor);
     let key=date,label=formatLongDate(date);
-    if(period==='weekly'){const week=new Date(date+'T00:00:00');week.setDate(week.getDate()-((week.getDay()+6)%7));key=week.toISOString().slice(0,10);label='Week of '+formatLongDate(key);}
+    if(period==='weekly'){const week=new Date(date+'T00:00:00');week.setDate(week.getDate()-((week.getDay()+6)%7));key=dateKey(week);label='Week of '+formatLongDate(key);}
     if(period==='monthly'){key=date.slice(0,7);const [year,month]=key.split('-').map(Number);label=new Date(year,month-1,1).toLocaleDateString('en-GB',{month:'short',year:'numeric'});}
     if(!groups.has(key))groups.set(key,{period:key,label,calories:0,mealCount:0});
   }
-  for(const meal of meals){const date=meal?.date;if(!date||date<start||date>end)continue;let key=date;if(period==='weekly'){const week=new Date(date+'T00:00:00');week.setDate(week.getDate()-((week.getDay()+6)%7));key=week.toISOString().slice(0,10);}if(period==='monthly')key=date.slice(0,7);const group=groups.get(key);if(group){group.calories+=Number(meal.calories)||0;group.mealCount++;}}
+  for(const meal of meals){const date=meal?.date;if(!date||date<start||date>end)continue;let key=date;if(period==='weekly'){const week=new Date(date+'T00:00:00');week.setDate(week.getDate()-((week.getDay()+6)%7));key=dateKey(week);}if(period==='monthly')key=date.slice(0,7);const group=groups.get(key);if(group){group.calories+=Number(meal.calories)||0;group.mealCount++;}}
   return [...groups.values()].sort((a,b)=>a.period.localeCompare(b.period));
 };
 
