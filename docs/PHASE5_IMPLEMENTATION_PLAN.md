@@ -11,7 +11,7 @@ Phase 4 has delivered the global nutrition foundation: country-aware prompts, a 
 
 The latest Phase 4 branch head at Phase 5 kickoff is `2223d8aa2795ab98483394ad9490ea6e753305b8`. GitHub Actions reported successful completion of both the Phase 4 checks and Build check for that commit. This confirms the repository workflows passed; it does not replace signed-in Preview, payment-provider, or cross-device acceptance testing.
 
-Phase 4 PR #7 remains a draft and targets the session-revocation feature branch. Phase 5 is therefore based on the Phase 4 integration branch and must not be merged to `main` ahead of the Phase 4 dependency chain.
+Phase 4 PR #7 and the earlier feature PRs are intentionally being retained as branch/PR checkpoints rather than merged individually. The user plans to keep this staged branch structure for rollback and create one final Production PR when ready. Phase 5 is based on the Phase 4 integration branch; preserve that strategy and do not merge or retarget the existing PRs unless the user explicitly changes the plan.
 
 ## Product goals
 
@@ -79,8 +79,8 @@ Phase 4 PR #7 remains a draft and targets the session-revocation feature branch.
 ## Engineering guardrails
 
 - Work on this Phase 5 branch; do not commit Phase 5 changes onto the Phase 4 branch.
-- Keep the Phase 5 PR targeted at `feature/global-nutrition-tracking` until Phase 4's dependency chain is formally integrated.
-- Do not merge PRs #1–#7 or retarget them without reviewing their base/head dependency graph.
+- Preserve the user's staged-branch strategy: feature branches and their draft PRs are intentional checkpoints for review and rollback, not a queue that must be merged individually.
+- Keep Phase 5 based on `feature/global-nutrition-tracking`; do not merge or retarget PRs #1–#7. When the user decides the product is ready, prepare one final Production PR from the agreed integration branch to `main` after reviewing the complete diff and dependency history.
 - Never use the Production D1 database for Preview or testing.
 - Never use live Razorpay credentials or real payment capture in Preview.
 - Preserve Firebase authentication, Firestore rules, Worker-side provider secrets, D1 quotas, session revocation, and account deletion.
@@ -91,7 +91,7 @@ Phase 4 PR #7 remains a draft and targets the session-revocation feature branch.
 
 ## Current known blockers and observations
 
-- Wrangler Preview configuration currently references the same D1 database name and ID as the default/Production binding. A dedicated Preview D1 database must be created outside this repository before configuration can be safely changed.
-- The Phase 4 PR chain is still draft/open. PR #7 is based on `feature/session-revocation`; earlier account, billing, sync, and revocation PRs have their own feature-branch bases. Review the full graph before merging.
+- Wrangler Preview now has its own D1 binding: `nutritrack-ai-preview` (`8fbb378c-c5e6-4959-949d-ed7518b960bb`). The default top-level D1 binding remains `nutritrack-ai-usage` (`74007f8b-3706-4bb8-993e-677db7956ff9`) for Production. Preview migrations still need to be applied to the new database and the deployed Preview binding verified.
+- The Phase 4 PR chain is intentionally draft/open as staged rollback checkpoints. Do not treat its open state as a release blocker; preserve the user's plan to create one final Production PR later.
 - The latest recorded GitHub Actions runs for Phase 4 commit `2223d8a` completed successfully. Signed-in Preview verification, actual two-device acceptance, and live deployment-to-commit confirmation remain separate tasks.
 - The repository README on the Phase 4 branch describes the newer Firebase/Worker/D1 architecture; do not replace it with the older README content from `main`.
