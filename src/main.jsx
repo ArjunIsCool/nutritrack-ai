@@ -550,9 +550,15 @@ function App(){
       const products=data.products||[];
       const productItems=products.filter(p=>Number.isFinite(p.nutrients?.energy_kcal)&&['per-100g','per-100ml'].includes(p.nutritionBasis)).map(p=>{const n=p.nutrients;return {name:p.name,quantity:p.nutritionBasis==='per-100ml'?'100 ml':'100 g',calories:n.energy_kcal,protein:n.protein_g,carbs:n.carbohydrate_g,fat:n.total_fat_g,fiber:n.fiber_g,sugar:n.total_sugars_g,nutrients:n,nutrition:createNutritionSnapshot(n,{status:'estimated',source:'Gemini product research; verify package label',basis:p.nutritionBasis}),productBarcode:p.barcode};});
       const add=(x,y)=>Number(x||0)+Number(y||0);
-      const productTotals=products.reduce((sum,p)=>{const n=p.nutrients||{};sum.calories=add(sum.calories,n.energy_kcal);sum.protein=add(sum.protein,n.protein_g);sum.carbs=add(sum.carbs,n.carbohydrate_g);sum.fat=add(sum.fat,n.total_fat_g);sum.fiber=add(sum.fiber,n.fiber_g);sum.sugar=add(sum.sugar,n.total_sugars_g);return sum;},{calories:0,protein:0,carbs:0,fat:0,fiber:0,sugar:0});
+      const productsWithKnownBasis=products.filter(p=>['per-100g','per-100ml'].includes(p.nutritionBasis));
+      const productTotals=productsWithKnownBasis.reduce((sum,p)=>{const n=p.nutrients||{};sum.calories=add(sum.calories,n.energy_kcal);sum.protein=add(sum.protein,n.protein_g);sum.carbs=add(sum.carbs,n.carbohydrate_g);sum.fat=add(sum.fat,n.total_fat_g);sum.fiber=add(sum.fiber,n.fiber_g);sum.sugar=add(sum.sugar,n.total_sugars_g);return sum;},{calories:0,protein:0,carbs:0,fat:0,fiber:0,sugar:0});
       const totals={calories:add(base.calories,productTotals.calories),protein:add(base.protein,productTotals.protein),carbs:add(base.carbs,productTotals.carbs),fat:add(base.fat,productTotals.fat),fiber:add(base.fiber,productTotals.fiber),sugar:add(base.sugar,productTotals.sugar)};
-      const nutrientValues={energy_kcal:totals.calories,protein_g:totals.protein,carbohydrate_g:totals.carbs,total_fat_g:totals.fat,fiber_g:totals.fiber,total_sugars_g:totals.sugar};
+      const productNutrientTotals=Object.fromEntries(NUTRIENTS.map(([key])=>[key,productsWithKnownBasis.reduce((sum,p)=>sum+(Number.isFinite(p.nutrients?.[key])?p.nutrients[key]:0),0)]));
+      const nutrientValues={...(legacy.nutrients||{})};
+      for(const [key,value] of Object.entries(productNutrientTotals)){
+        if(value>0) nutrientValues[key]=Number.isFinite(nutrientValues[key])?nutrientValues[key]+value:value;
+      }
+      Object.assign(nutrientValues,{energy_kcal:totals.calories,protein_g:totals.protein,carbohydrate_g:totals.carbs,total_fat_g:totals.fat,fiber_g:totals.fiber,total_sugars_g:totals.sugar});
       const foodItems=(parsed.items||[]).map(item=>{const values=item.nutrients||{};return {...item,nutrition:createNutritionSnapshot({...values,energy_kcal:values.energy_kcal??item.calories,protein_g:values.protein_g??item.protein,carbohydrate_g:values.carbohydrate_g??item.carbs,total_fat_g:values.total_fat_g??item.fat,fiber_g:values.fiber_g??item.fiber,total_sugars_g:values.total_sugars_g??item.sugar},{status:'estimated',source:'gemini',basis:'item-portion'})};});
       const mealName=parsed.meal_name||(products.length===1?products[0].name:products.length?'Packaged products':'Meal analysis');
 
