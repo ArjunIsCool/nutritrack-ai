@@ -1,0 +1,97 @@
+# Phase 5 — Product maturity, reliability, and intelligence
+
+Status: approved to begin
+Working branch: `feature/phase5-product-maturity`
+Base: `feature/global-nutrition-tracking` (Phase 4 integration branch)
+Scope: production readiness, trustworthy nutrition insights, usability, and operational quality.
+
+## Context and current baseline
+
+Phase 4 has delivered the global nutrition foundation: country-aware prompts, a versioned 40-field nutrient schema, coverage-aware trends, saved analysis snapshots, photo/product research, meal history, and analytics controls.
+
+The latest Phase 4 branch head at Phase 5 kickoff is `2223d8aa2795ab98483394ad9490ea6e753305b8`. GitHub Actions reported successful completion of both the Phase 4 checks and Build check for that commit. This confirms the repository workflows passed; it does not replace signed-in Preview, payment-provider, or cross-device acceptance testing.
+
+Phase 4 PR #7 remains a draft and targets the session-revocation feature branch. Phase 5 is therefore based on the Phase 4 integration branch and must not be merged to `main` ahead of the Phase 4 dependency chain.
+
+## Product goals
+
+1. Make the existing account, nutrition, billing, and synchronization flows safe to operate and easier to verify.
+2. Improve user-facing nutrition insights without presenting estimates as clinical measurements or diagnoses.
+3. Make everyday logging, review, correction, and analytics workflows clearer and more accessible.
+4. Improve AI analysis quality, failure handling, and cost predictability.
+5. Establish operational checks that catch regressions before Production.
+
+## Workstreams and acceptance criteria
+
+### 5.0 Release safety and environment integrity — first priority
+
+- Provision a dedicated Cloudflare D1 database for Preview; Preview and Production must never share usage, entitlement, demo, payment, or session-revocation records.
+- Update Wrangler configuration only after the dedicated Preview database ID is supplied and verified. Confirm migrations are applied independently to Preview and Production.
+- Verify Firebase/Firestore Preview and Production project separation, Worker secrets, Razorpay Test Mode credentials, webhook configuration, and session-revocation secrets. No Live payment credentials in Preview.
+- Confirm GitHub Actions run unit tests, build the app, validate the Worker bundle, and fail on required checks. Security audit findings must be visible and triaged; do not silently treat an audit failure as a pass.
+- Add or document a repeatable signed-in Preview acceptance checklist covering first sign-in, data migration, meal create/edit/delete, backup export/import, two-device sync, stale-device behavior, session revocation, account deletion, demo limits, quotas, subscription checkout/webhooks, and failure/refund paths.
+- Verify that the latest Preview deployment actually serves the tested commit. Record deployment URL, commit SHA, environment, and test outcome.
+- Do not merge or deploy to Production until environment isolation and the critical acceptance tests pass.
+
+### 5.1 Trustworthy nutrition insights
+
+- Introduce insight cards only where logged data coverage is sufficient; show the observation window and coverage beside each insight.
+- Distinguish a recurring pattern from a single-day observation. Never infer a deficiency or medical condition from food logs.
+- Explain that AI-estimated values and partial meal records can materially affect conclusions.
+- Avoid generating a recommendation when required profile, nutrient, reference, or coverage information is unavailable.
+- Keep reference targets jurisdiction- and profile-aware; show source and limitations, and do not fabricate unsupported targets.
+- Provide actionable, non-medical suggestions that users can review rather than silently changing goals or records.
+- Add deterministic tests for insight thresholds, sparse data, missing values, mixed provenance, and date-window boundaries.
+
+### 5.2 Meal logging and review experience
+
+- Audit the full path from starting a log through analysis, correction, saving, history review, and editing.
+- Make portion assumptions and clarification prompts easy to understand and resolve.
+- Ensure edits are explicit, reversible where appropriate, and reflected consistently in totals, trends, and synchronized devices.
+- Improve loading, retry, empty, offline, validation, and error states without losing an in-progress meal.
+- Verify responsive behavior and accessible labels, keyboard navigation, focus handling, and readable chart labels.
+- Preserve existing meal snapshots and backward compatibility; no destructive schema migration without a migration and rollback plan.
+
+### 5.3 AI quality, resilience, and cost controls
+
+- Build a small, versioned evaluation set of representative local/international meals, packaged foods, ambiguous portions, and poor-quality images.
+- Evaluate structured-output validity, missing/unknown handling, portion assumptions, item totals, and source attribution. Do not optimize for confident-looking output.
+- Verify retry and timeout behavior, provider 429 handling, usage refunds on failed analyses, idempotency, and clear user feedback.
+- Measure approximate request size and token/cost patterns before changing model routing or prompts.
+- Keep provider keys server-side and retain strict server-side authentication, quota, rate-limit, and attachment validation.
+
+### 5.4 Observability and maintenance
+
+- Define actionable alerts/log signals for elevated Worker errors, Gemini provider failures, quota/refund anomalies, webhook verification failures, and session-revocation failures.
+- Ensure logs avoid API keys, authorization tokens, payment credentials, unnecessary personal data, and meal-photo contents.
+- Document incident checks, environment configuration, migrations, backup/restore, and safe rollback.
+- Review dependency advisories and update dependencies deliberately with regression testing.
+
+## Delivery sequence
+
+1. [ ] Complete 5.0 environment and release-safety audit; obtain a separate Preview D1 database ID before changing Wrangler bindings.
+2. [ ] Complete signed-in Preview acceptance testing for account, sync, deletion, session, quota, and billing flows.
+3. [ ] Audit and improve meal logging/review UX, with regression tests.
+4. [ ] Design and implement coverage-aware, non-diagnostic nutrition insights.
+5. [ ] Add AI evaluation fixtures and resilience/cost tests.
+6. [ ] Complete observability, privacy-safe logging, documentation, and Production readiness review.
+
+## Engineering guardrails
+
+- Work on this Phase 5 branch; do not commit Phase 5 changes onto the Phase 4 branch.
+- Keep the Phase 5 PR targeted at `feature/global-nutrition-tracking` until Phase 4's dependency chain is formally integrated.
+- Do not merge PRs #1–#7 or retarget them without reviewing their base/head dependency graph.
+- Never use the Production D1 database for Preview or testing.
+- Never use live Razorpay credentials or real payment capture in Preview.
+- Preserve Firebase authentication, Firestore rules, Worker-side provider secrets, D1 quotas, session revocation, and account deletion.
+- Preserve unknown nutrient values as unknown; do not coerce missing data to zero.
+- Do not present food-log estimates as laboratory measurements, medical diagnoses, or proof of nutrient deficiency.
+- Any data-model change needs migration, backward compatibility, tests, and a rollback strategy.
+- Production deployment requires explicit user approval after the acceptance checklist is complete.
+
+## Current known blockers and observations
+
+- Wrangler Preview configuration currently references the same D1 database name and ID as the default/Production binding. A dedicated Preview D1 database must be created outside this repository before configuration can be safely changed.
+- The Phase 4 PR chain is still draft/open. PR #7 is based on `feature/session-revocation`; earlier account, billing, sync, and revocation PRs have their own feature-branch bases. Review the full graph before merging.
+- The latest recorded GitHub Actions runs for Phase 4 commit `2223d8a` completed successfully. Signed-in Preview verification, actual two-device acceptance, and live deployment-to-commit confirmation remain separate tasks.
+- The repository README on the Phase 4 branch describes the newer Firebase/Worker/D1 architecture; do not replace it with the older README content from `main`.
