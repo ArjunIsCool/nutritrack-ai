@@ -9,10 +9,10 @@ test('WHO adult sodium upper limit is available regardless of country', () => {
   assert.match(result.sourceUrl, /who.int/);
 });
 
-test('ICMR India adult references depend on sex and the single activity setting', () => {
-  const male = getNutritionReference('fiber_g', { age: 25, sex: 'male', countryCode: 'IN', activity: 'moderate' });
+test('ICMR India adult references use sex-specific values and sedentary-work fibre baseline', () => {
+  const male = getNutritionReference('fiber_g', { age: 25, sex: 'male', countryCode: 'IN', activity: 'high' });
   const female = getNutritionReference('iron_mg', { age: 25, sex: 'female', countryCode: 'IN' });
-  assert.equal(male.value, 40);
+  assert.equal(male.value, 30);
   assert.equal(female.value, 29);
   assert.equal(getNutritionReference('vitamin_b12_ug', { age: 25, sex: 'male', countryCode: 'IN' }).value, 2.2);
 });
@@ -55,9 +55,11 @@ test('added sugar tracker clearly labels WHO free-sugar guidance as a proxy', ()
   assert.ok(result.value > 0);
 });
 
-test('single activity setting maps to fibre reference categories', () => {
-  assert.equal(getNutritionReference('fiber_g', { age: 25, sex: 'male', countryCode: 'IN', activity: 'sedentary' }).value, 30);
-  assert.equal(getNutritionReference('fiber_g', { age: 25, sex: 'male', countryCode: 'IN', activity: 'light' }).value, 30);
-  assert.equal(getNutritionReference('fiber_g', { age: 25, sex: 'male', countryCode: 'IN', activity: 'moderate' }).value, 40);
-  assert.equal(getNutritionReference('fiber_g', { age: 25, sex: 'male', countryCode: 'IN', activity: 'high' }).value, 50);
+
+test('fibre baseline is not inferred from exercise activity level', () => {
+  for (const activity of ['sedentary', 'light', 'moderate', 'high']) {
+    assert.equal(getNutritionReference('fiber_g', {
+      age: 25, sex: 'male', countryCode: 'IN', activity,
+    }).value, 30);
+  }
 });
