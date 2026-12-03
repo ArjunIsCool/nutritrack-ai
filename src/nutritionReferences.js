@@ -69,7 +69,7 @@ export function getNutritionReference(nutrientKey, profile = {}) {
     }
   }
   if (country !== "IN" || !Number.isFinite(age) || age < 18 || age > 60 || !ICMR_INDIA_ADULT[sex]) return null;
-  const activity = ["sedentary", "moderate", "heavy"].includes(profile.workCategory) ? profile.workCategory : "sedentary";
+  const activity = ({ sedentary: "sedentary", light: "sedentary", moderate: "moderate", high: "heavy" })[profile.activity] || "sedentary";
   const values = ICMR_INDIA_ADULT[sex];
   const rawValue = values[nutrientKey];
   const value = rawValue && typeof rawValue === "object" ? rawValue[activity] : rawValue;
@@ -83,7 +83,7 @@ export function getNutritionReference(nutrientKey, profile = {}) {
   };
   return {
     value, unit: units[nutrientKey], kind: "rda-ai",
-    label: "ICMR–NIN 2020 adult reference (" + activity + " work category)",
+    label: "ICMR–NIN 2020 adult reference (activity category: " + activity + ")",
     source: "ICMR–NIN, Nutrient Requirements for Indians (2020), summary of RDA",
     sourceUrl: "https://www.fssai.gov.in/upload/advisories/2021/08/6109077a384adDirection_RDA_02_08_2021.pdf",
   };
