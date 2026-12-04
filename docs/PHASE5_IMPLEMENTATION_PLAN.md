@@ -47,6 +47,7 @@ Phase 4 PR #7 and the earlier feature PRs are intentionally being retained as br
 
 ### 5.2 Meal logging and review experience
 
+- [ ] Review text size, contrast, spacing and navigation across Dashboard, Logger, History, Analytics, Goals, Billing and Settings. Check phone widths and 200% zoom, remove repeated instructions and keep primary actions easy to find.
 - Audit the full path from starting a log through analysis, correction, saving, history review, and editing.
 - Make portion assumptions and clarification prompts easy to understand and resolve.
 - Ensure edits are explicit, reversible where appropriate, and reflected consistently in totals, trends, and synchronized devices.

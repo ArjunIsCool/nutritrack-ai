@@ -168,3 +168,20 @@
 .meal-edit-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:14px 0}
 .meal-edit-fields label{min-width:0}
 @media(max-width:620px){.analytics-range-controls{align-items:stretch}.range-preset-row,.range-date-inputs{width:100%}.range-preset-row label,.range-date-inputs label{flex:1;min-width:130px}.logger-date-row{grid-template-columns:1fr}.logger-date-row small{grid-column:auto}.meal-edit-fields{grid-template-columns:1fr}.history-day-heading{align-items:flex-start}}
+
+.meal-review { max-width: 48rem; margin-inline: auto; display: grid; gap: 1rem; font-size: 1rem; line-height: 1.5; overflow-wrap: anywhere; }
+.meal-review :is(h2,h3,h4,p,ul,dl,dd) { margin: 0; }
+.meal-review h2 { font-size: 1.65rem; }
+.meal-review h3 { font-size: 1.15rem; }
+.meal-review ul { padding-inline-start: 1.4rem; }
+.meal-review summary { cursor: pointer; padding-block: .65rem; font-weight: 600; }
+.meal-review details, .portion-row { border-top: 1px solid var(--line); }
+.portion-row, .meal-review dl div { display: flex; align-items: center; justify-content: space-between; gap: .75rem; padding-block: .65rem; }
+.portion-row { margin-top: .4rem; }
+.portion-row span span { display: block; }
+.portion-row input { width: 5rem; min-height: 44px; font-size: 1rem; }
+.review-energy { font-size: 1.3rem; font-weight: 700; }
+.review-actions { display: flex; flex-wrap: wrap; gap: .75rem; }
+.review-actions button { min-height: 44px; font-size: 1rem; }
+.meal-review dd { text-align: end; }
+.review-question { padding: .75rem; border-inline-start: 3px solid var(--green); }
