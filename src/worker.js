@@ -390,7 +390,7 @@ async function verifySubscriptionCheckoutSignature(paymentId, subscriptionId, si
   return diff === 0;
 }
 
-async function callGemini(env, model, prompt, test = false, imageAttachments = [], searchGrounding = false) {
+export async function callGemini(env, model, prompt, test = false, imageAttachments = [], searchGrounding = false) {
   const parts = [{ text: prompt }, ...imageAttachments.map((image) => ({
     inlineData: { mimeType: image.mimeType, data: image.data }
   }))];
@@ -407,7 +407,14 @@ async function callGemini(env, model, prompt, test = false, imageAttachments = [
           : { temperature: 0.2, responseMimeType: "application/json" },
       }),
     }
-  );
+  ).catch(() => null);
+  if (!response || [502, 503, 504].includes(response.status)) {
+    return {
+      error: "The AI service is temporarily unavailable. Wait a moment, then try again.",
+      status: response?.status ?? 503,
+      code: "GEMINI_UNAVAILABLE",
+    };
+  }
   const data = await response.json().catch(() => ({}));
   if (!response.ok) {
     const message = response.status === 429
