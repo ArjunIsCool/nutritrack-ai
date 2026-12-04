@@ -1,10 +1,11 @@
-name: Phase 4 checks
+name: Integration checks
 
 on:
   pull_request:
     branches:
       - main
       - feature/session-revocation
+      - feature/global-nutrition-tracking
   push:
     branches:
       - feature/global-nutrition-tracking
@@ -22,12 +23,11 @@ jobs:
           cache: npm
       - name: Install dependencies
         run: npm ci
-      - name: Audit dependency advisories
-        run: npm audit --audit-level=high
-        continue-on-error: true
       - name: Run unit tests
         run: npm test
       - name: Build application
         run: npm run build
       - name: Validate Cloudflare Worker bundle
         run: npx wrangler deploy --dry-run
+      - name: Check for high or critical dependency advisories
+        run: npm audit --audit-level=high
